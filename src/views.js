@@ -41,6 +41,8 @@ export function layout(req, { title, body, flash }) {
   const nav = user
     ? html`<nav>
         <a href="/metrics">Metrics</a>
+        <a href="/forecast">Forecast</a>
+        <a href="/events">Events</a>
         ${can(user, 'data.upload') && html`<a href="/upload">Upload</a>`}
         ${can(user, 'goals.manage') && html`<a href="/admin/goals">Goals</a>`}
         ${can(user, 'users.manage') && html`<a href="/admin/users">Logins</a>`}

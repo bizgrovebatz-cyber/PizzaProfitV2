@@ -63,3 +63,15 @@ td.none { color: var(--muted); }
 .results { padding-left: 18px; }
 .goal-input { width: 76px !important; padding: 6px 8px !important; }
 table.metrics th[scope=row], table.metrics thead th:first-child, table.goals th[scope=row], table.goals thead th:first-child { position: sticky; left: 0; background: var(--card); z-index: 1; }
+
+/* Forecast */
+table.forecast td.fc { vertical-align: top; }
+table.forecast .strong { font-weight: 700; }
+table.forecast .actual { font-size: 12px; color: var(--muted); margin-top: 2px; }
+table.forecast .up { color: var(--good); font-weight: 600; }
+table.forecast .down { color: var(--bad); font-weight: 600; }
+table.forecast .evt { font-size: 11px; color: var(--accent); margin-top: 2px; }
+table.forecast th.today { color: var(--accent); }
+.evform { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+details summary { cursor: pointer; color: var(--muted); margin: 16px 0 8px; }
+table.forecast .actual .note { display: block; }

@@ -78,6 +78,25 @@ CREATE TABLE IF NOT EXISTS goals (
   PRIMARY KEY (store_id, metric)
 );
 
+-- Local events and competitor deals. One row per store, so each store gets its own percent.
+-- Only approved rows change the forecast.
+CREATE TABLE IF NOT EXISTS events (
+  id INTEGER PRIMARY KEY,
+  store_id INTEGER NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL DEFAULT 'event' CHECK (kind IN ('event', 'competitor')),
+  title TEXT NOT NULL,
+  details TEXT NOT NULL DEFAULT '',
+  source_url TEXT NOT NULL DEFAULT '',
+  start_date TEXT NOT NULL,
+  end_date TEXT NOT NULL,
+  suggested_pct REAL NOT NULL DEFAULT 0,
+  pct REAL NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'dismissed')),
+  found_by TEXT NOT NULL DEFAULT 'manual',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS events_dates ON events (start_date, end_date);
+
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -92,6 +111,7 @@ export function openDb(file) {
   const insert = db.prepare('INSERT OR IGNORE INTO stores (number, town, area) VALUES (?, ?, ?)');
   const count = db.prepare('SELECT COUNT(*) AS n FROM stores').get().n;
   if (count === 0) for (const s of SEED_STORES) insert.run(s.number, s.town, s.area);
+  migrate(db);
   seedGoalsOnce(db);
   return db;
 }
@@ -117,4 +137,17 @@ function seedGoalsOnce(db) {
     if (storeId !== undefined) ins.run(storeId, g.metric, g.value);
   }
   db.prepare("INSERT INTO settings (key, value) VALUES ('goals_seeded', '1')").run();
+}
+
+function hasColumn(db, table, column) {
+  return db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column);
+}
+
+// Changes to tables that already exist in a running app.
+function migrate(db) {
+  if (!hasColumn(db, 'stores', 'forecast_recent_only')) {
+    db.exec('ALTER TABLE stores ADD COLUMN forecast_recent_only INTEGER NOT NULL DEFAULT 0');
+    // Carroll opened in 2025, so last year's sales aren't a fair guide yet.
+    db.prepare("UPDATE stores SET forecast_recent_only = 1 WHERE number = '1717'").run();
+  }
 }

@@ -228,7 +228,7 @@ export function adminRoutes({ db }) {
       flash,
       body: html`<h1>Stores</h1>
       <table>
-        <thead><tr><th>Store</th><th>Town</th><th>Area</th><th>Status</th><th></th></tr></thead>
+        <thead><tr><th>Store</th><th>Town</th><th>Area</th><th>Status</th><th>Forecast</th><th></th></tr></thead>
         <tbody>
         ${allStores().map(
           (s) => html`<tr>
@@ -236,6 +236,7 @@ export function adminRoutes({ db }) {
             <td><input type="text" name="town" value="${s.town}" aria-label="Town" form="store-${s.id}"></td>
             <td><input type="text" name="area" value="${s.area}" aria-label="Area" form="store-${s.id}"></td>
             <td><label class="checks" style="margin:0"><input type="checkbox" name="active" form="store-${s.id}" ${s.active && 'checked'}> Active</label></td>
+            <td><label class="checks" style="margin:0" title="Use this for a store without a normal year of sales behind it"><input type="checkbox" name="recent_only" form="store-${s.id}" ${s.forecast_recent_only && 'checked'}> Recent weeks only</label></td>
             <td><form method="post" action="/admin/stores/${s.id}" id="store-${s.id}" class="inline">
               ${csrfField(req)}<button class="secondary" style="margin:0">Save</button>
             </form></td>
@@ -279,10 +280,11 @@ export function adminRoutes({ db }) {
     const town = String(req.body.town || '').trim();
     const area = String(req.body.area || '').trim();
     if (!town || !area) return res.status(400).send(storesPage(req, { flash: { type: 'error', text: 'Enter the town and area.' } }));
-    db.prepare('UPDATE stores SET town = ?, area = ?, active = ? WHERE id = ?').run(
+    db.prepare('UPDATE stores SET town = ?, area = ?, active = ?, forecast_recent_only = ? WHERE id = ?').run(
       town,
       area,
       req.body.active === 'on' ? 1 : 0,
+      req.body.recent_only === 'on' ? 1 : 0,
       Number(req.params.id),
     );
     res.redirect('/admin/stores?msg=saved');

@@ -7,6 +7,8 @@ import { adminRoutes, requireCapability } from './routes/admin.js';
 import { metricsRoutes } from './routes/metrics.js';
 import { uploadRoutes } from './routes/upload.js';
 import { goalsRoutes } from './routes/goals.js';
+import { forecastRoutes } from './routes/forecast.js';
+import { eventsRoutes } from './routes/events.js';
 
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 
@@ -60,6 +62,8 @@ export function createApp({ db, secureCookies = false, limiter = createLoginLimi
 
   app.get('/', (req, res) => res.redirect('/metrics'));
   app.use('/metrics', metricsRoutes({ db, timeZone }));
+  app.use('/forecast', forecastRoutes({ db, timeZone }));
+  app.use('/events', eventsRoutes({ db, timeZone }));
   app.use('/upload', requireCapability('data.upload'), uploadRoutes({ db }));
   app.use('/admin/goals', requireCapability('goals.manage'), goalsRoutes({ db }));
   app.use('/admin', requireCapability('users.manage'), adminRoutes({ db }));
