@@ -12,7 +12,27 @@ It starts with the five Iowa stores: 1712 Adel, 1717 Carroll, 1731 Norwalk, 1777
   or reset its password. New logins get a temporary password and must pick their own the first time they log in.
 - **Managing stores** (Owner only, under *Stores*): add a store, or change its town, area or active status.
 
-Coming next: Excel upload and the metrics table, then forecasting and local events, then store visits and coupon posts.
+- **Upload** (Owner only): drop in the Pulse *Keys Summary* and *Keys Costs* `.xlsx` exports, daily or for a range
+  of days, many at once. Only stores on the Stores page are saved; the rest of the report is skipped. Uploading the
+  same dates again replaces the earlier upload. Dates come from the report's "Custom (...)" title, or from the file name.
+- **Metrics table**: one row per store for a day, a week (Monday to Sunday) or a period (28 days; P13 can be 5 weeks),
+  with any past date. Each number is green or red against that store's goal, and grey when it has no goal. Stores with
+  the most red come first. Days with no upload show as missing and stay out of the numbers. The main columns are
+  Sales, PCYA, Orders, Food Var, Labor %, SPLH, eADT, Extremes, OTD and Cash O/S; *Show all columns* adds the rest.
+  The owner sees a reminder of recent days still missing a report.
+- **Goals** (Owner only): one goal per metric for every store, plus per-store goals that win over it.
+  Starts with the 2027 bonus goals: Food Variance within ±0.8 pts, Extremes under 7.5%, OTD under 16 min,
+  and SPLH of $51 (1712), $52 (1717), $51 (1731), $52 (1777) and $49 (1785).
+
+Coming next: forecasting and local events, then store visits and coupon posts.
+
+### How multi-day numbers are worked out
+
+Sales, orders and cash over/short are added up. PCYA is total sales against last year's total, where last year's figure
+comes from each day's sales and PCYA. Food and labor rates are weighted by sales, speed and service rates by orders, and
+SPLH is total sales over total labor hours. When a full week or period report is uploaded, it is used instead of adding
+up days. In multi-week reports, Pulse shows Order Count and Costs sales as weekly averages; the app turns them back into totals.
+The business calendar lives in `src/calendar.js` (2026 starts Dec 29, 2025; 2027 starts Jan 4, 2027).
 
 ## Run it on your computer
 

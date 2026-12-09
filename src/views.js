@@ -40,7 +40,9 @@ export function layout(req, { title, body, flash }) {
   const user = req.user;
   const nav = user
     ? html`<nav>
-        <a href="/">Home</a>
+        <a href="/metrics">Metrics</a>
+        ${can(user, 'data.upload') && html`<a href="/upload">Upload</a>`}
+        ${can(user, 'goals.manage') && html`<a href="/admin/goals">Goals</a>`}
         ${can(user, 'users.manage') && html`<a href="/admin/users">Logins</a>`}
         ${can(user, 'stores.manage') && html`<a href="/admin/stores">Stores</a>`}
         <span class="spacer"></span>

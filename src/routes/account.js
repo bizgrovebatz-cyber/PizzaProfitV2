@@ -99,7 +99,7 @@ export function accountRoutes({ db, limiter, secureCookies }) {
     );
     // Log out every other device that was using the old password.
     destroySessions(db, req.user.id, req.sessionToken);
-    res.redirect('/?msg=password');
+    res.redirect('/metrics?msg=password');
   });
 
   return r;
