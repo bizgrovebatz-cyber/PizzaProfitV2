@@ -1,0 +1,64 @@
+import express from 'express';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { sessionMiddleware, csrfMiddleware, createLoginLimiter, hashPassword, passwordProblem } from './auth.js';
+import { accountRoutes } from './routes/account.js';
+import { adminRoutes, requireCapability } from './routes/admin.js';
+import { homeRoutes } from './routes/home.js';
+
+const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
+
+// Creates the first Owner login from environment settings when there is no Owner yet.
+export function ensureOwner(db, { login, name, password } = {}) {
+  const hasOwner = db.prepare("SELECT 1 FROM users WHERE role = 'owner'").get();
+  if (hasOwner) return false;
+  if (!login || !password) {
+    throw new Error('No Owner login exists yet. Set OWNER_LOGIN and OWNER_PASSWORD to create one.');
+  }
+  const problem = passwordProblem(password);
+  if (problem) throw new Error(`OWNER_PASSWORD: ${problem}`);
+  db.prepare("INSERT INTO users (login, name, role, password_hash) VALUES (?, ?, 'owner', ?)").run(
+    login.trim(),
+    (name || 'Owner').trim(),
+    hashPassword(password),
+  );
+  return true;
+}
+
+export function createApp({ db, secureCookies = false, limiter = createLoginLimiter() }) {
+  const app = express();
+  app.set('trust proxy', 1);
+  app.disable('x-powered-by');
+
+  app.use((req, res, next) => {
+    res.set({
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
+      'Referrer-Policy': 'same-origin',
+      'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'",
+    });
+    next();
+  });
+
+  app.get('/healthz', (req, res) => res.json({ ok: true }));
+  app.use(express.static(publicDir, { maxAge: '1h' }));
+  app.use(express.urlencoded({ extended: false, limit: '100kb' }));
+  app.use(sessionMiddleware(db));
+  app.use(csrfMiddleware);
+
+  app.use(accountRoutes({ db, limiter, secureCookies }));
+
+  // Everything below needs a login, and a new password if the owner set a temporary one.
+  app.use((req, res, next) => {
+    if (!req.user) return res.redirect('/login');
+    if (req.user.must_change_password) return res.redirect('/account/password');
+    res.set('Cache-Control', 'no-store');
+    next();
+  });
+
+  app.use('/admin', requireCapability('users.manage'), adminRoutes({ db }));
+  app.use(homeRoutes({ db }));
+
+  app.use((req, res) => res.status(404).send('Page not found.'));
+  return app;
+}
