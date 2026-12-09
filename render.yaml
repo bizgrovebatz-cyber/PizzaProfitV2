@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: pizza-profit
+    runtime: docker
+    plan: starter
+    region: ohio
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    envVars:
+      - key: OWNER_LOGIN
+        sync: false
+      - key: OWNER_NAME
+        sync: false
+      - key: OWNER_PASSWORD
+        sync: false
+    disk:
+      name: pizza-profit-data
+      mountPath: /data
+      sizeGB: 1
