@@ -33,7 +33,7 @@ async function createAndActivate(owner, { login, name, role, stores }) {
   const blocked = await c.get('/');
   assert.equal(blocked.location, '/account/password', 'must pick a password before anything else');
   const changed = await c.post('/account/password', { current: temp, next: 'a-new-password', confirm: 'a-new-password' });
-  assert.equal(changed.location, '/?msg=password');
+  assert.equal(changed.location, '/metrics?msg=password');
   return c;
 }
 
@@ -46,8 +46,8 @@ test('pages need a login', async () => {
 
 test('the owner sees all five Iowa stores', async () => {
   const owner = await ownerClient();
-  const home = await owner.get('/');
-  for (const n of ['1712', '1717', '1731', '1777', '1785']) assert.match(home.text, new RegExp(`<td>${n}</td>`));
+  const home = await owner.get('/metrics');
+  for (const n of ['1712', '1717', '1731', '1777', '1785']) assert.match(home.text, new RegExp(`scope="row">${n} `));
 });
 
 test('a wrong password is refused, and repeated tries are locked out', async () => {
@@ -61,9 +61,9 @@ test('a wrong password is refused, and repeated tries are locked out', async () 
 test('a GM sees only their store and cannot open owner pages', async () => {
   const owner = await ownerClient();
   const gm = await createAndActivate(owner, { login: 'dp1712', name: 'Adel GM', role: 'gm', stores: ['1712'] });
-  const home = await gm.get('/');
-  assert.match(home.text, /<td>1712<\/td>/);
-  assert.doesNotMatch(home.text, /<td>1717<\/td>/);
+  const home = await gm.get('/metrics');
+  assert.match(home.text, /scope="row">1712 /);
+  assert.doesNotMatch(home.text, /scope="row">1717 /);
   assert.equal((await gm.get('/admin/users')).status, 403);
   assert.equal((await gm.post('/admin/stores', { number: '9999', town: 'X', area: 'Y' })).status, 403);
 });
@@ -71,10 +71,10 @@ test('a GM sees only their store and cannot open owner pages', async () => {
 test('a DM sees the stores assigned to them', async () => {
   const owner = await ownerClient();
   const dm = await createAndActivate(owner, { login: 'dm@example.com', name: 'DM', role: 'dm', stores: ['1731', '1777'] });
-  const home = await dm.get('/');
-  assert.match(home.text, /<td>1731<\/td>/);
-  assert.match(home.text, /<td>1777<\/td>/);
-  assert.doesNotMatch(home.text, /<td>1785<\/td>/);
+  const home = await dm.get('/metrics');
+  assert.match(home.text, /scope="row">1731 /);
+  assert.match(home.text, /scope="row">1777 /);
+  assert.doesNotMatch(home.text, /scope="row">1785 /);
 });
 
 test('login rules: GM needs exactly one store, DM at least one, logins are unique', async () => {
@@ -122,7 +122,7 @@ test('turning a login off, or resetting its password, logs that person out', asy
   const gm2 = new Client(ctx.base);
   await gm2.login('dp1717', tempPasswordFrom(reset.text));
   await gm2.post('/account/password', { current: tempPasswordFrom(reset.text), next: 'another-password', confirm: 'another-password' });
-  assert.equal((await gm2.get('/')).status, 200);
+  assert.equal((await gm2.get('/metrics')).status, 200);
 
   const off = await owner.post(`/admin/users/${id}`, { login: 'dp1717', name: 'Carroll GM', role: 'gm', stores: storeId('1717') });
   assert.equal(off.location, '/admin/users?msg=saved');
@@ -134,7 +134,7 @@ test('the owner can add a store, and names are escaped on the page', async () =>
   const owner = await ownerClient();
   const added = await owner.post('/admin/stores', { number: '6101', town: 'Lincoln', area: 'Lincoln' });
   assert.equal(added.location, '/admin/stores?msg=storeAdded');
-  assert.match((await owner.get('/')).text, /<td>6101<\/td>/);
+  assert.match((await owner.get('/metrics')).text, /scope="row">6101 /);
 
   await owner.post('/admin/users', { login: 'xss', name: '<script>alert(1)</script>', role: 'gm', stores: storeId('1712') });
   const list = await owner.get('/admin/users');

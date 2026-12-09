@@ -14,6 +14,7 @@ const CAPABILITIES = {
     'stores.manage',
     'stores.viewAll',
     'data.upload',
+    'goals.manage',
     'events.approve',
     'audits.run',
     'metrics.viewOtherStores',

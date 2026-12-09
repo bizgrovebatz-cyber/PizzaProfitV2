@@ -4,7 +4,9 @@ import { fileURLToPath } from 'node:url';
 import { sessionMiddleware, csrfMiddleware, createLoginLimiter, hashPassword, passwordProblem } from './auth.js';
 import { accountRoutes } from './routes/account.js';
 import { adminRoutes, requireCapability } from './routes/admin.js';
-import { homeRoutes } from './routes/home.js';
+import { metricsRoutes } from './routes/metrics.js';
+import { uploadRoutes } from './routes/upload.js';
+import { goalsRoutes } from './routes/goals.js';
 
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 
@@ -25,7 +27,7 @@ export function ensureOwner(db, { login, name, password } = {}) {
   return true;
 }
 
-export function createApp({ db, secureCookies = false, limiter = createLoginLimiter() }) {
+export function createApp({ db, secureCookies = false, limiter = createLoginLimiter(), timeZone }) {
   const app = express();
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
@@ -56,8 +58,11 @@ export function createApp({ db, secureCookies = false, limiter = createLoginLimi
     next();
   });
 
+  app.get('/', (req, res) => res.redirect('/metrics'));
+  app.use('/metrics', metricsRoutes({ db, timeZone }));
+  app.use('/upload', requireCapability('data.upload'), uploadRoutes({ db }));
+  app.use('/admin/goals', requireCapability('goals.manage'), goalsRoutes({ db }));
   app.use('/admin', requireCapability('users.manage'), adminRoutes({ db }));
-  app.use(homeRoutes({ db }));
 
   app.use((req, res) => res.status(404).send('Page not found.'));
   return app;

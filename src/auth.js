@@ -127,7 +127,9 @@ export function csrfMiddleware(req, res, next) {
     }
     if (originHost !== host) return res.status(403).send('Cross-site request blocked.');
   }
-  if (req.session && req.body?._csrf !== req.session.csrf) {
+  // File uploads send the token in the address, since their form body is read later.
+  const token = req.body?._csrf ?? req.query._csrf;
+  if (req.session && token !== req.session.csrf) {
     return res.status(403).send('This form expired. Go back, refresh the page and try again.');
   }
   next();

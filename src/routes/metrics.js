@@ -1,0 +1,92 @@
+import express from 'express';
+import { storesFor, can } from '../permissions.js';
+import { rangeFor, shiftRange, prettyRange, prettyDate, today, addDays, isDate } from '../calendar.js';
+import { METRICS, buildTable, formatValue, goalLabel, missingUploads } from '../metrics.js';
+import { html, layout } from '../views.js';
+
+const VIEWS = { day: 'Day', week: 'Week', period: 'Period' };
+
+export function metricsRoutes({ db, timeZone }) {
+  const r = express.Router();
+
+  r.get('/', (req, res) => {
+    const yesterday = addDays(today(timeZone), -1);
+    const view = VIEWS[req.query.view] ? req.query.view : 'day';
+    const date = isDate(req.query.date) ? req.query.date : yesterday;
+    const all = req.query.cols === 'all';
+    const range = rangeFor(view, date);
+    const stores = storesFor(db, req.user);
+    const { storeRows, totals } = buildTable(db, stores, range);
+    const columns = METRICS.filter((m) => all || m.main);
+
+    const link = (changes) => {
+      const q = new URLSearchParams({ view, date, ...(all ? { cols: 'all' } : {}), ...changes });
+      if (q.get('cols') !== 'all') q.delete('cols');
+      return `/metrics?${q}`;
+    };
+    const prev = shiftRange(view, date, -1);
+    const next = shiftRange(view, date, 1);
+    const missing = can(req.user, 'data.upload') ? missingUploads(db, today(timeZone)) : [];
+
+    const cell = (row, m) => {
+      const v = row.values[m.key];
+      const status = row.status[m.key];
+      const goal = goalLabel(m.key, row.goals[m.key]);
+      const title = goal ? `Goal: ${goal}` : 'No goal set';
+      return html`<td class="num ${status || 'none'}" title="${title}">${formatValue(m.unit, v)}</td>`;
+    };
+
+    const body = html`
+      <div class="toolbar">
+        <h1>${prettyRange(view, range)}</h1>
+        <div class="seg">
+          ${Object.entries(VIEWS).map(([k, label]) => html`<a href="${link({ view: k })}" class="${k === view && 'on'}">${label}</a>`)}
+        </div>
+        <div class="seg">
+          <a href="${link({ date: prev })}" aria-label="Earlier">‹ Earlier</a>
+          <a href="${link({ date: yesterday })}">Yesterday</a>
+          ${next <= yesterday ? html`<a href="${link({ date: next })}" aria-label="Later">Later ›</a>` : html`<span class="off">Later ›</span>`}
+        </div>
+        <form method="get" action="/metrics" class="inline datepick">
+          <input type="hidden" name="view" value="${view}">
+          ${all && html`<input type="hidden" name="cols" value="all">`}
+          <input type="date" name="date" value="${date}" max="${yesterday}" aria-label="Pick a date">
+          <button class="secondary small">Go</button>
+        </form>
+      </div>
+
+      ${missing.length > 0 &&
+      html`<p class="flash warn">Still needed: ${missing.slice(0, 6).map(
+        (m, i) => html`${i ? ', ' : ''}${prettyDate(m.day)} (${m.reports.map((x) => (x === 'summary' ? 'Summary' : 'Costs')).join(' + ')})`,
+      )}${missing.length > 6 ? ` and ${missing.length - 6} more days` : ''}. <a href="/upload">Upload reports</a></p>`}
+
+      ${stores.length === 0
+        ? html`<p class="card">No stores are assigned to you yet. Ask the owner to add them to your login.</p>`
+        : html`<div class="table-wrap"><table class="metrics">
+          <thead><tr><th>Store</th>${columns.map((m) => html`<th class="num">${m.label}</th>`)}</tr></thead>
+          <tbody>
+          ${storeRows.map(
+            (row) => html`<tr>
+              <th scope="row">${row.store.number} <span class="muted">${row.store.town}</span>
+                ${!row.hasData
+                  ? html`<div class="note bad-text">missing</div>`
+                  : row.missingNote && html`<div class="note">${row.missingNote}</div>`}
+              </th>
+              ${row.hasData ? columns.map((m) => cell(row, m)) : columns.map(() => html`<td class="num none">—</td>`)}
+            </tr>`,
+          )}
+          </tbody>
+          ${storeRows.length > 1 &&
+          html`<tfoot><tr><th scope="row">All stores</th>${columns.map((m) => html`<td class="num">${formatValue(m.unit, totals[m.key])}</td>`)}</tr></tfoot>`}
+        </table></div>
+        <p class="legend"><span class="good">Green</span> meets the store’s goal, <span class="bad">red</span> misses it,
+          grey has no goal. Hover over a number to see its goal.
+          <a href="${link({ cols: all ? '' : 'all' })}">${all ? 'Show fewer columns' : 'Show all columns'}</a>
+          ${can(req.user, 'goals.manage') && html` · <a href="/admin/goals">Edit goals</a>`}</p>`}
+    `;
+    const flash = req.query.msg === 'password' && { type: 'ok', text: 'Your password is saved.' };
+    res.send(layout(req, { title: 'Metrics', body, flash }));
+  });
+
+  return r;
+}
