@@ -4,6 +4,7 @@ import { today, prettyRange } from '../calendar.js';
 import { weekOutlook, templatePosts, writePosts, writerAvailable, defaultClient, COST_LIMIT } from '../coupons.js';
 import { formatValue } from '../metrics.js';
 import { html, layout, csrfField } from '../views.js';
+import { asset } from '../assets.js';
 
 const money = (v) => formatValue('money', v);
 const pct = (v) => (v === null || v === undefined ? '—' : `${(v * 100).toFixed(1)}%`);
@@ -74,7 +75,7 @@ export function socialRoutes({ db, timeZone, writerClient }) {
         here are deals that keep a 30% margin and posts to go with them. Nothing is posted for you: copy a post and put it up yourself.</p>
       ${!canWrite() && html`<p class="note">These posts come from templates. Add an ANTHROPIC_API_KEY setting where the app is hosted to have Claude write fresh ones.</p>`}
       ${outlook.length ? outlook.map((o) => storeCard(req, o, written && written.store === o.store.id ? written : null)) : html`<p class="muted">You have no stores yet.</p>`}
-      <script src="/copy.js"></script>`;
+      <script src="${asset('/copy.js')}"></script>`;
     res.send(layout(req, { title: 'Coupon posts', body, flash }));
   };
 

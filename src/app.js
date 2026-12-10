@@ -51,7 +51,13 @@ export function createApp({ db, secureCookies = false, limiter = createLoginLimi
   });
 
   app.get('/healthz', (req, res) => res.json({ ok: true }));
-  app.use(express.static(publicDir, { maxAge: '1h' }));
+  // Pages link files with a content hash (src/assets.js), so those URLs can be cached for good.
+  // Anything requested without the hash is checked again on every load.
+  app.use(express.static(publicDir, {
+    setHeaders(res) {
+      res.setHeader('Cache-Control', res.req.query.v ? 'public, max-age=31536000, immutable' : 'no-cache');
+    },
+  }));
   app.use(express.urlencoded({ extended: false, limit: '100kb' }));
   app.use(sessionMiddleware(db));
   app.use(csrfMiddleware);

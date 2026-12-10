@@ -238,3 +238,16 @@ test('home shows a card per store, and the store page shows tiles and next week'
   assert.match(page.text, /Next week/);
   assert.equal((await owner.get('/stores/99999')).status, 404);
 });
+
+test('pages link the stylesheet and scripts with a content hash, so a deploy is never hidden by an old cached copy', async () => {
+  const owner = new Client(ctx.base);
+  await owner.login(OWNER.login, OWNER.password);
+  const home = await owner.get('/home');
+  const href = home.text.match(/<link rel="stylesheet" href="(\/app\.css\?v=[0-9a-f]{10})">/)?.[1];
+  assert.ok(href, 'stylesheet link has a version');
+  const css = await fetch(ctx.base + href);
+  assert.equal(css.status, 200);
+  assert.match(css.headers.get('cache-control'), /immutable/);
+  assert.match(await css.text(), /\.store-card/);
+  assert.equal((await fetch(`${ctx.base}/app.css`)).headers.get('cache-control'), 'no-cache');
+});
