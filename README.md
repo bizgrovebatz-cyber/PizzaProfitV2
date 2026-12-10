@@ -37,7 +37,17 @@ It starts with the five Iowa stores: 1712 Adel, 1717 Carroll, 1731 Norwalk, 1777
   page for the owner to approve, change or dismiss. The owner can also run it again from the Events page. Needs an
   `ANTHROPIC_API_KEY` setting; without one the search is off and events can still be added by hand. See `src/eventSearch.js`.
 
-Coming next: store visits and coupon posts.
+- **Coupon posts** (*Coupons*, every role, for their own stores): compares each store's forecast for this week with
+  its average week (the last 4 full weeks with all 7 days uploaded). Stores below average come first, with deals that
+  keep a 30% margin: food + labor (from the last 4 weeks) must stay at or under 70% of the discounted price, so the
+  largest discount is `1 - (Food % + Labor %) / 0.70`. Deals round down to a percent off (in 5s, at most 30%) and dollars
+  off a minimum order near the average ticket. Each deal has Facebook, Instagram and text posts to copy. With an
+  `ANTHROPIC_API_KEY`, *Write with Claude* writes fresh ones; the offer wording is fixed. Nothing posts by itself.
+  See `src/coupons.js`.
+- **GM ranks**: a GM sees their own store in full, plus where it ranks among the active stores on each bonus metric
+  (SPLH, Food Var, Extremes, OTD), without the other stores' numbers.
+
+Coming next: store visits.
 
 ### How multi-day numbers are worked out
 

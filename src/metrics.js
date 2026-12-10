@@ -254,3 +254,25 @@ export function missingUploads(db, todayDate, lookback = 14) {
   }
   return out;
 }
+
+// The bonus metrics a GM is ranked on, and which way is better.
+export const RANKED = [
+  { key: 'splh', better: (v) => -v },
+  { key: 'food_var', better: (v) => Math.abs(v) },
+  { key: 'extremes_pct', better: (v) => v },
+  { key: 'otd', better: (v) => v },
+];
+
+// A store's place among the stores in the table on each bonus metric (1 is best).
+// Stores with no number for a metric aren't counted for it.
+export function ranksFor(table, storeId) {
+  return RANKED.map(({ key, better }) => {
+    const scored = table.storeRows
+      .filter((r) => r.values[key] !== null && r.values[key] !== undefined)
+      .map((r) => ({ id: r.store.id, score: better(r.values[key]) }))
+      .sort((a, b) => a.score - b.score);
+    const mine = scored.find((s) => s.id === storeId);
+    const rank = mine ? scored.filter((s) => s.score < mine.score - 1e-12).length + 1 : null;
+    return { key, label: METRIC[key].label, rank, of: scored.length };
+  });
+}

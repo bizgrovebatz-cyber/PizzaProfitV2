@@ -4,10 +4,10 @@ import { createLoginLimiter } from '../src/auth.js';
 
 export const OWNER = { login: 'owner@example.com', name: 'Test Owner', password: 'owner-password-1' };
 
-export async function startApp({ limiter, searchClient } = {}) {
+export async function startApp({ limiter, searchClient, writerClient } = {}) {
   const db = openDb(':memory:');
   ensureOwner(db, OWNER);
-  const app = createApp({ db, limiter: limiter ?? createLoginLimiter(), searchClient });
+  const app = createApp({ db, limiter: limiter ?? createLoginLimiter(), searchClient, writerClient });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });
