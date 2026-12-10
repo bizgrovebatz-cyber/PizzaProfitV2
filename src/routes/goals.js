@@ -1,6 +1,8 @@
 import express from 'express';
 import { METRICS, toDisplayUnits, fromDisplayUnits } from '../metrics.js';
 import { transaction } from '../db.js';
+import { cashLimit } from '../alerts.js';
+import { setSetting } from '../visits.js';
 import { html, layout, csrfField } from '../views.js';
 
 const UNIT_HINT = { pct: '%', pts: '± pts', min: 'min', money: '$', money2: '$', num: '', count: '' };
@@ -38,6 +40,13 @@ export function goalsRoutes({ db }) {
           </tbody>
         </table></div>
         <button>Save goals</button>
+      </form>
+      <form method="post" action="/admin/goals/cash" class="card" style="margin-top:20px">
+        ${csrfField(req)}
+        <h2 style="margin-top:0">Cash over/short alert</h2>
+        <label for="cash_limit">Flag a day that’s over or short by more than ($)</label>
+        <input type="text" inputmode="decimal" id="cash_limit" name="cash_limit" value="${cashLimit(db)}">
+        <button class="secondary">Save</button>
       </form>`,
     });
   };
@@ -62,6 +71,13 @@ export function goalsRoutes({ db }) {
       const ins = db.prepare('INSERT INTO goals (store_id, metric, value) VALUES (?, ?, ?)');
       for (const g of goals) ins.run(...g);
     });
+    res.redirect('/admin/goals?msg=saved');
+  });
+
+  r.post('/cash', (req, res) => {
+    const n = Number(String(req.body.cash_limit ?? '').replace(/[$,\s]/g, ''));
+    if (!Number.isFinite(n) || n <= 0) return res.status(400).send(page(req, { type: 'error', text: 'Enter a dollar amount above 0 for the cash alert.' }));
+    setSetting(db, 'cash_os_limit', String(n));
     res.redirect('/admin/goals?msg=saved');
   });
 

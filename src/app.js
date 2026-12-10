@@ -11,6 +11,9 @@ import { forecastRoutes } from './routes/forecast.js';
 import { eventsRoutes } from './routes/events.js';
 import { socialRoutes } from './routes/social.js';
 import { visitsRoutes } from './routes/visits.js';
+import { certsRoutes } from './routes/certs.js';
+import { notesRoutes } from './routes/notes.js';
+import { digestRoutes } from './routes/digest.js';
 
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 
@@ -31,7 +34,7 @@ export function ensureOwner(db, { login, name, password } = {}) {
   return true;
 }
 
-export function createApp({ db, secureCookies = false, limiter = createLoginLimiter(), timeZone, searchClient, writerClient }) {
+export function createApp({ db, secureCookies = false, limiter = createLoginLimiter(), timeZone, searchClient, writerClient, weatherFetch, mailer }) {
   const app = express();
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
@@ -65,9 +68,12 @@ export function createApp({ db, secureCookies = false, limiter = createLoginLimi
   app.get('/', (req, res) => res.redirect('/metrics'));
   app.use('/metrics', metricsRoutes({ db, timeZone }));
   app.use('/forecast', forecastRoutes({ db, timeZone }));
-  app.use('/events', eventsRoutes({ db, timeZone, searchClient }));
+  app.use('/events', eventsRoutes({ db, timeZone, searchClient, weatherFetch }));
   app.use('/social', socialRoutes({ db, timeZone, writerClient }));
   app.use('/visits', visitsRoutes({ db, timeZone }));
+  app.use('/certs', certsRoutes({ db, timeZone }));
+  app.use('/notes', requireCapability('notes.gm'), notesRoutes({ db, timeZone }));
+  app.use('/digest', requireCapability('users.manage'), digestRoutes({ db, timeZone, mailer }));
   app.use('/upload', requireCapability('data.upload'), uploadRoutes({ db }));
   app.use('/admin/goals', requireCapability('goals.manage'), goalsRoutes({ db }));
   app.use('/admin', requireCapability('users.manage'), adminRoutes({ db }));

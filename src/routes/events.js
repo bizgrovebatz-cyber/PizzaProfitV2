@@ -4,6 +4,7 @@ import { today, addDays, isDate, prettyDate } from '../calendar.js';
 import { transaction } from '../db.js';
 import { runSearch, searchAvailable, searchRunning, getSetting } from '../eventSearch.js';
 import { html, layout, csrfField } from '../views.js';
+import { runWeather, weatherRunning } from '../weather.js';
 
 const pctText = (v) => `${v >= 0 ? '+' : '−'}${Math.abs(+(v * 100).toFixed(1))}%`;
 const dates = (e) => (e.start_date === e.end_date ? prettyDate(e.start_date) : `${prettyDate(e.start_date)} to ${prettyDate(e.end_date)}`);
@@ -14,8 +15,22 @@ function readPct(v) {
   return Number.isFinite(n) && Math.abs(n) <= 100 ? n / 100 : null;
 }
 
-export function eventsRoutes({ db, timeZone, searchClient }) {
+export function eventsRoutes({ db, timeZone, searchClient, weatherFetch }) {
   const r = express.Router();
+
+  const weatherPanel = (req) => {
+    if (!can(req.user, 'events.approve')) return '';
+    const last = JSON.parse(getSetting(db, 'last_weather') || 'null');
+    const when = last && new Date(last.at).toLocaleString('en-US', { timeZone, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    return html`<div class="card">
+      <p style="margin-top:0">Every morning the app checks the National Weather Service forecast for each town. Snow, ice, extreme cold
+        and heavy rain show up here as suggestions with a percent you can change before approving.</p>
+      ${weatherRunning()
+        ? html`<p><strong>Checking the weather now.</strong> Refresh in a minute.</p>`
+        : last && html`<p class="muted">Last check: ${when}, ${last.added} new.${last.errors?.length ? ` Problems: ${last.errors.join('; ')}` : ''}</p>`}
+      <form method="post" action="/events/weather" class="inline">${csrfField(req)}<button class="secondary small" ${weatherRunning() && 'disabled'}>Check weather now</button></form>
+    </div>`;
+  };
 
   const searchPanel = (req) => {
     if (!searchClient && !searchAvailable()) {
@@ -53,7 +68,7 @@ export function eventsRoutes({ db, timeZone, searchClient }) {
     const row = (e) => html`<tr>
       <td>${dates(e)}</td>
       <td>${e.number} <span class="muted">${e.town}</span></td>
-      <td><strong>${e.title}</strong>${e.kind === 'competitor' && html` <span class="tag">competitor</span>`}
+      <td><strong>${e.title}</strong>${e.kind === 'competitor' && html` <span class="tag">competitor</span>`}${e.found_by === 'weather' && html` <span class="tag">weather</span>`}
         ${e.details && html`<div class="note">${e.details}</div>`}
         ${safeUrl(e.source_url) && html`<div class="note"><a href="${safeUrl(e.source_url)}" target="_blank" rel="noopener noreferrer">source</a></div>`}</td>
       ${approver
@@ -84,6 +99,7 @@ export function eventsRoutes({ db, timeZone, searchClient }) {
       <p>Events can make a store busier (a home game or homecoming) or slower (everyone’s at the fair). Only approved events change the forecast,
         by the percent shown for each store.</p>
       ${approver && searchPanel(req)}
+      ${weatherPanel(req)}
       ${approver && html`<h2>Waiting for you</h2>${table(byStatus('pending'), 'Nothing to review.')}`}
       <h2>Approved</h2>${table(byStatus('approved'), 'No approved events coming up.')}
       ${approver &&
@@ -135,6 +151,14 @@ export function eventsRoutes({ db, timeZone, searchClient }) {
       for (const id of storeIds) ins.run(id, kind, title, start, end, pct, pct);
     });
     res.redirect('/events?msg=added');
+  });
+
+  r.post('/weather', async (req, res) => {
+    if (!can(req.user, 'events.approve')) return res.status(403).send('Not allowed.');
+    const run = runWeather(db, { fetchFn: weatherFetch, timeZone });
+    if (weatherFetch) await run; // tests wait for it
+    else run.catch((err) => console.error('weather:', err.message));
+    res.redirect('/events');
   });
 
   r.post('/search', (req, res) => {

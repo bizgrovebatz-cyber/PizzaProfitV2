@@ -118,3 +118,9 @@ export function totalsFor(days) {
     diff: compared.length && comparedForecast ? comparedActual / comparedForecast - 1 : null,
   };
 }
+
+// Labor hours that hit the SPLH goal at the forecast sales.
+export function laborHours(forecast, splhGoal) {
+  if (!forecast || !splhGoal || splhGoal <= 0) return null;
+  return Math.round((forecast / splhGoal) * 2) / 2;
+}

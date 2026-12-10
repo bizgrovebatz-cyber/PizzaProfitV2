@@ -228,7 +228,7 @@ export function adminRoutes({ db }) {
       flash,
       body: html`<h1>Stores</h1>
       <table>
-        <thead><tr><th>Store</th><th>Town</th><th>Area</th><th>Store email</th><th>Status</th><th>Forecast</th><th></th></tr></thead>
+        <thead><tr><th>Store</th><th>Town</th><th>Area</th><th>Store email</th><th>Map point</th><th>Status</th><th>Forecast</th><th></th></tr></thead>
         <tbody>
         ${allStores().map(
           (s) => html`<tr>
@@ -236,6 +236,7 @@ export function adminRoutes({ db }) {
             <td><input type="text" name="town" value="${s.town}" aria-label="Town" form="store-${s.id}"></td>
             <td><input type="text" name="area" value="${s.area}" aria-label="Area" form="store-${s.id}"></td>
             <td><input type="email" name="email" value="${s.email}" aria-label="Store email" form="store-${s.id}" placeholder="For visit reports"></td>
+            <td><input type="text" name="point" value="${s.lat !== null && s.lat !== undefined ? `${s.lat}, ${s.lon}` : ''}" aria-label="Map point" form="store-${s.id}" placeholder="lat, long" title="For the weather forecast" size="16"></td>
             <td><label class="checks" style="margin:0"><input type="checkbox" name="active" form="store-${s.id}" ${s.active && 'checked'}> Active</label></td>
             <td><label class="checks" style="margin:0" title="Use this for a store without a normal year of sales behind it"><input type="checkbox" name="recent_only" form="store-${s.id}" ${s.forecast_recent_only && 'checked'}> Recent weeks only</label></td>
             <td><form method="post" action="/admin/stores/${s.id}" id="store-${s.id}" class="inline">
@@ -283,6 +284,12 @@ export function adminRoutes({ db }) {
     const email = String(req.body.email || '').trim();
     if (!town || !area) return res.status(400).send(storesPage(req, { flash: { type: 'error', text: 'Enter the town and area.' } }));
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).send(storesPage(req, { flash: { type: 'error', text: 'That store email doesn’t look right.' } }));
+    const point = String(req.body.point ?? '').trim();
+    const m = point.match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
+    if (point && (!m || Math.abs(Number(m[1])) > 90 || Math.abs(Number(m[2])) > 180)) {
+      return res.status(400).send(storesPage(req, { flash: { type: 'error', text: 'Enter the map point as latitude, longitude, like 41.61, -94.02.' } }));
+    }
+    db.prepare('UPDATE stores SET lat = ?, lon = ? WHERE id = ?').run(m ? Number(m[1]) : null, m ? Number(m[2]) : null, Number(req.params.id));
     db.prepare('UPDATE stores SET town = ?, area = ?, email = ?, active = ?, forecast_recent_only = ? WHERE id = ?').run(
       town,
       area,
