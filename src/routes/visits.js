@@ -10,6 +10,7 @@ import {
   visitReport, visitForm, currentOaForm, getSetting, setSetting, VISIT_EVERY_DAYS,
 } from '../visits.js';
 import { html, layout, csrfField, raw } from '../views.js';
+import { asset } from '../assets.js';
 
 const PHOTO_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'image/heif']);
 const STAR = (n) => '★'.repeat(n) + '☆'.repeat(5 - n);
@@ -140,7 +141,7 @@ export function visitsRoutes({ db, timeZone }) {
             </tr>`,
           )}</tbody></table>`
         : html`<p class="muted">No visits yet.</p>`}
-      <script src="/photos.js"></script>`;
+      <script src="${asset('/photos.js')}"></script>`;
     res.send(layout(req, { title: 'Store visits', body }));
   });
 
@@ -350,8 +351,8 @@ export function visitsRoutes({ db, timeZone }) {
         </div>
       </form>
       <form method="post" action="/visits/${visit.id}/delete" class="inline">${csrfField(req)}<button class="link">Delete this draft</button></form>
-      <script src="/photos.js"></script>
-      <script src="/visit.js"></script>`;
+      <script src="${asset('/photos.js')}"></script>
+      <script src="${asset('/visit.js')}"></script>`;
     return layout(req, { title: `${KIND[visit.kind]} ${store.number}`, body, flash });
   }
 
@@ -383,7 +384,7 @@ export function visitsRoutes({ db, timeZone }) {
         <p><a class="button" href="${mailto}">Open report in email</a></p>
         <div class="post"><div class="post-head"><strong>Report text</strong> <button type="button" class="secondary small" data-copy>Copy</button></div>
           <textarea readonly rows="16">${rep.text}</textarea></div>
-        <script src="/copy.js"></script>`}`;
+        <script src="${asset('/copy.js')}"></script>`}`;
     return layout(req, { title: `Visit ${store.number}`, body });
   }
 

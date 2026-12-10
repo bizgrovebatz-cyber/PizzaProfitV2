@@ -1,4 +1,5 @@
 import { can, ROLES } from './permissions.js';
+import { asset } from './assets.js';
 
 // Tagged template that escapes every interpolated value unless it is wrapped in raw().
 class Raw {
@@ -84,7 +85,7 @@ export function layout(req, { title, body, flash }) {
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#1B2A4A">
 <title>${title} · Pizza Profit</title>
-<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="${asset('/app.css')}">
 </head>
 <body class="${user ? 'shell' : 'bare'}">
 ${user
