@@ -45,9 +45,12 @@ export function layout(req, { title, body, flash }) {
         <a href="/events">Events</a>
         <a href="/social">Coupons</a>
         ${(can(user, 'audits.run') || can(user, 'audits.self')) && html`<a href="/visits">Visits</a>`}
+        <a href="/certs">Certificates</a>
+        ${can(user, 'notes.gm') && html`<a href="/notes">GM notes</a>`}
         ${can(user, 'data.upload') && html`<a href="/upload">Upload</a>`}
         ${can(user, 'goals.manage') && html`<a href="/admin/goals">Goals</a>`}
         ${can(user, 'users.manage') && html`<a href="/admin/users">Logins</a>`}
+        ${can(user, 'users.manage') && html`<a href="/digest">Email</a>`}
         ${can(user, 'stores.manage') && html`<a href="/admin/stores">Stores</a>`}
         <span class="spacer"></span>
         <a href="/account/password" class="muted">${user.name} · ${ROLES[user.role]}</a>

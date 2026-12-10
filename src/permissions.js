@@ -18,9 +18,11 @@ const CAPABILITIES = {
     'events.approve',
     'audits.run',
     'audits.manageForm',
+    'certs.manage',
+    'notes.gm',
     'metrics.viewOtherStores',
   ]),
-  dm: new Set(['audits.run', 'metrics.viewOtherStores']),
+  dm: new Set(['audits.run', 'metrics.viewOtherStores', 'certs.manage', 'notes.gm']),
   // A GM sees their own store in full and only its rank among the others.
   // GMs can score their own store (a self OA) and mark action items fixed.
   gm: new Set(['audits.self']),

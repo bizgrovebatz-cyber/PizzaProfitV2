@@ -2,7 +2,8 @@ import express from 'express';
 import { storesFor, can } from '../permissions.js';
 import { rangeFor, shiftRange, prettyRange, today, addDays, isDate, eachDay, toDate, periodFor } from '../calendar.js';
 import { buildForecast, totalsFor } from '../forecast.js';
-import { formatValue } from '../metrics.js';
+import { formatValue, goalsByStore } from '../metrics.js';
+import { laborHours } from '../forecast.js';
 import { html, layout } from '../views.js';
 
 const VIEWS = { day: 'Day', week: 'Week', period: 'Period' };
@@ -57,6 +58,28 @@ export function forecastRoutes({ db, timeZone }) {
       });
     const showTotal = groups.length > 1;
 
+    // Labor hours to schedule: forecast sales divided by the store's SPLH goal.
+    const goals = goalsByStore(db);
+    const hours = (forecast, goal) => {
+      const h = laborHours(forecast, goal);
+      return h === null ? '—' : h.toLocaleString('en-US', { maximumFractionDigits: 1 });
+    };
+    const laborTable = () => html`<h2 id="labor">Labor hours to schedule</h2>
+      <div class="table-wrap"><table class="metrics forecast labor">
+        <thead><tr><th>Store</th><th class="num">SPLH goal</th>${groups.map((g) => html`<th class="num">${g.label}</th>`)}${showTotal && html`<th class="num">Total</th>`}</tr></thead>
+        <tbody>${rows.map((row) => {
+          const goal = goals.get(row.store.id)?.splh;
+          return html`<tr>
+            <th scope="row">${row.store.number} <span class="muted">${row.store.town}</span></th>
+            <td class="num">${goal ? formatValue('money2', goal) : html`<a href="/admin/goals" class="note">set a goal</a>`}</td>
+            ${groupTotals(row.days).map((t) => html`<td class="num">${hours(t.forecast, goal)}</td>`)}
+            ${showTotal && html`<td class="num"><strong>${hours(row.forecast, goal)}</strong></td>`}
+          </tr>`;
+        })}</tbody>
+      </table></div>
+      <p class="legend">Hours = forecast sales ÷ the store’s SPLH goal, so hitting the forecast with these hours lands right on goal.
+        ${view !== 'week' || date < addDays(now, 7) ? html`<a href="${link({ view: 'week', date: addDays(now, 7) })}#labor">See next week</a>` : ''}</p>`;
+
     const methodNote = rows.some((r) => r.days.some((d) => d.method === 'recent+pcya'))
       ? 'uses the last 4 weeks and last year’s sales (PCYA)'
       : 'uses the last 4 weeks; last year’s daily sales aren’t uploaded yet, so PCYA isn’t used';
@@ -95,6 +118,7 @@ export function forecastRoutes({ db, timeZone }) {
             ${rows.length > 1 &&
             html`<tfoot><tr><th scope="row">All stores</th>${groupTotals(combined.days).map((t) => cell({ ...t, eventPct: 0 }))}${showTotal && cell({ ...combined, dayCount: combined.days.length }, { strong: true })}</tr></tfoot>`}
           </table></div>
+          ${laborTable()}
           <p class="legend">Big number: forecast sales. Under it, once the day is over: actual sales and how far they landed from the forecast.
             The forecast ${methodNote}, and approved events change it.
             ${can(req.user, 'events.approve') && html`<a href="/events">Review events</a>`}

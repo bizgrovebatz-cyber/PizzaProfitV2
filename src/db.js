@@ -12,6 +12,14 @@ export const SEED_STORES = [
   { number: '1785', town: 'Perry', area: 'Iowa' },
 ];
 
+const TOWN_POINTS = [
+  ['1712', 41.6142, -94.0174], // Adel
+  ['1717', 42.0658, -94.8669], // Carroll
+  ['1731', 41.4758, -93.6791], // Norwalk
+  ['1777', 41.0586, -94.3614], // Creston
+  ['1785', 41.8386, -94.1075], // Perry
+];
+
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS stores (
   id INTEGER PRIMARY KEY,
@@ -164,6 +172,27 @@ CREATE TABLE IF NOT EXISTS photos (
   uploaded_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS photos_visit ON photos (visit_id, item_key);
+
+-- ServSafe manager certificates (kind cfpm) and food licenses (kind license).
+CREATE TABLE IF NOT EXISTS certificates (
+  id INTEGER PRIMARY KEY,
+  store_id INTEGER NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('cfpm', 'license')),
+  holder TEXT NOT NULL DEFAULT '',
+  number TEXT NOT NULL DEFAULT '',
+  expires_on TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Private notes about a store's GM. Only DMs and the owner see them.
+CREATE TABLE IF NOT EXISTS gm_notes (
+  id INTEGER PRIMARY KEY,
+  store_id INTEGER NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
+  author_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  body TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS gm_notes_store ON gm_notes (store_id, id);
 `;
 
 export function openDb(file) {
@@ -215,5 +244,12 @@ function migrate(db) {
   }
   if (!hasColumn(db, 'stores', 'email')) {
     db.exec("ALTER TABLE stores ADD COLUMN email TEXT NOT NULL DEFAULT ''");
+  }
+  if (!hasColumn(db, 'stores', 'lat')) {
+    db.exec('ALTER TABLE stores ADD COLUMN lat REAL');
+    db.exec('ALTER TABLE stores ADD COLUMN lon REAL');
+    // Town centers, for the weather forecast. The owner can change them on the Stores page.
+    const at = db.prepare('UPDATE stores SET lat = ?, lon = ? WHERE number = ?');
+    for (const [n, lat, lon] of TOWN_POINTS) at.run(lat, lon, n);
   }
 }

@@ -56,6 +56,19 @@ It starts with the five Iowa stores: 1712 Adel, 1717 Carroll, 1731 Norwalk, 1777
   and opens in the DM's email app addressed to the store email, copied to the address set on the Visit form page.
   Private notes stay out of it. Each store is due a DM visit every 7 days; late stores show in red on Visits and
   on the Metrics page. GMs can run a **self OA** on their own store, kept apart from DM visits.
+- **Labor hours to schedule** (*Forecast*): forecast sales ÷ the store's SPLH goal, by day, for any week (*See next week*).
+- **Cash over/short alerts**: any day off by more than $50 either way (editable on the Goals page) shows on Metrics and in the morning email.
+- **Certificates** (*Certificates*): ServSafe manager (CFPM) certificates and food licenses per store, with warnings
+  from 60 days before they expire. Owners and DMs edit; GMs see their own store.
+- **GM notes** (*GM notes*): a private log per store, only for DMs and the owner.
+- **Weather** (*Events*): every morning after 5 AM the app reads the National Weather Service grid forecast
+  (api.weather.gov, free, no key) for each store's map point (Stores page). Snow, ice, extreme cold and heavy rain become
+  pending suggestions with a starting percent (snow 1–6 in +8%, 6+ in or ice −10%, high at or under 5°F +5%, rain
+  0.5+ in +5%; see `src/weather.js`). Only approved ones change the forecast, like events.
+- **Morning email** (*Email*, owner): at 7 AM owners and DMs get their stores and each GM their own store: yesterday vs
+  forecast and the bonus goals, today's forecast, late visits (DMs), open action items, cash alerts and expiring
+  certificates. Needs SMTP settings (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`); the Email page has
+  a preview and a test send.
 - **The OA form is not in this code.** It is Domino's material, so the owner pastes or uploads it on *Visits → Visit
   form*, in the Markdown layout described at the top of `src/forms/oa.js`. Every visit keeps a copy of the form it used.
 
