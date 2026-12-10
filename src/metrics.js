@@ -77,6 +77,17 @@ export function goalStatus(metric, value, goal) {
   return null;
 }
 
+// Like goalStatus, plus 'near' for a miss within 5% of the goal (shown amber).
+export const NEAR_SHARE = 0.05;
+export function goalTone(metric, value, goal) {
+  const status = goalStatus(metric, value, goal);
+  if (status !== 'bad') return status;
+  const kind = METRIC[metric].goal;
+  const size = Math.abs(goal);
+  const off = kind === 'within' ? Math.abs(value) - size : kind === 'below' ? value - goal : goal - value;
+  return off <= NEAR_SHARE * size + 1e-9 ? 'near' : 'bad';
+}
+
 export function goalLabel(metric, goal) {
   const m = METRIC[metric];
   if (!m?.goal || goal === undefined || goal === null) return '';
@@ -208,6 +219,7 @@ export function buildTable(db, stores, { start, end }) {
     const values = combine(summary.picked, costs.picked);
     const storeGoals = goals.get(store.id) || {};
     const status = Object.fromEntries(METRICS.map((m) => [m.key, goalStatus(m.key, values[m.key], storeGoals[m.key])]));
+    const tone = Object.fromEntries(METRICS.map((m) => [m.key, goalTone(m.key, values[m.key], storeGoals[m.key])]));
     const missingDays = [...new Set([...summary.missingDays, ...costs.missingDays])].sort();
     const s = summary.missingDays.length;
     const c = costs.missingDays.length;
@@ -220,6 +232,7 @@ export function buildTable(db, stores, { start, end }) {
       store,
       values,
       status,
+      tone,
       goals: storeGoals,
       missingDays,
       missingNote,

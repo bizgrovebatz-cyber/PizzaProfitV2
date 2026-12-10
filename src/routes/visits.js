@@ -9,7 +9,7 @@ import {
   KIND, dueList, actionItems, createVisit, answersFor, photosFor, saveAnswers, finishProblems, finishVisit,
   visitReport, visitForm, currentOaForm, getSetting, setSetting, VISIT_EVERY_DAYS,
 } from '../visits.js';
-import { html, layout, csrfField } from '../views.js';
+import { html, layout, csrfField, raw } from '../views.js';
 
 const PHOTO_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'image/heif']);
 const STAR = (n) => '★'.repeat(n) + '☆'.repeat(5 - n);
@@ -263,87 +263,95 @@ export function visitsRoutes({ db, timeZone }) {
     const a = (k) => answers.get(k) || { value: '', note: '' };
     const s = scoreVisit(form.oa, answers);
 
-    const extras = (key, { photo = true } = {}) => html`<div class="extras">
-      <input type="text" name="n_${key}" value="${a(key).note}" placeholder="Note" maxlength="2000">
-      ${photo && html`<input type="file" name="p_${key}" accept="image/*" capture="environment" data-shrink aria-label="Photo">`}
+    const CAMERA = raw('<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h3l2-3h6l2 3h3v13H4z"/><circle cx="12" cy="13" r="4"/></svg>');
+    const camera = (key) => html`<label class="camera ${(photos.get(key) || []).length && 'has'}" title="Add a photo">${CAMERA}<span class="sr">Photo</span>
+      <input type="file" name="p_${key}" accept="image/*" capture="environment" data-shrink aria-label="Add a photo"></label>`;
+    const extras = (key) => html`<div class="extras">
+      <input type="text" name="n_${key}" value="${a(key).note}" placeholder="Note" maxlength="2000" aria-label="Note">
       ${photoThumbs(photos.get(key))}
     </div>`;
-    const select = (key, choices) => html`<select name="v_${key}">
-      <option value="">—</option>
-      ${choices.map(([v, label]) => html`<option value="${v}" ${String(a(key).value) === String(v) && 'selected'}>${label}</option>`)}
-    </select>`;
+    // Big answer buttons: radio buttons styled as buttons, so the form works without scripts too.
+    const answerButtons = (key, choices, { photo = true } = {}) => html`<div class="answers">
+      ${choices.map(([v, label, tone], n) => html`<input type="radio" id="r_${key}_${n}" name="v_${key}" value="${v}" ${String(a(key).value) === String(v) && 'checked'}><label for="r_${key}_${n}" class="${tone}">${label}</label>`)}
+      ${photo && camera(key)}
+    </div>`;
+    const oaChoices = (i) => choicesFor(i).map(([v, label]) => [v, i.kind === 'yesno' ? (v ? 'Yes' : 'No') : label, v === i.max ? 'yes' : v === 0 ? 'no' : 'mid']);
+    const needs = (text = 'Photo and note required. This becomes an action item for the GM.') => html`<div class="needs">${text}</div>`;
+    const failing = (section, key, max) => {
+      const v = a(key).value;
+      if (v === '') return false;
+      if (section === 'oa') return Number(v) < max;
+      return { critical: 'found', iowa: 'fail', focus: 'work' }[section] === v;
+    };
+    const item = (section, key, label, buttons, { max, note } = {}) => html`<div class="item ${failing(section, key, max) && 'failed'}" data-section="${section}" data-key="${key}" ${max !== undefined && raw(`data-max="${max}"`)}>
+      <div class="label"><span>${label}</span>${note && html`<span class="note">${note}</span>`}</div>
+      ${buttons}${needs(section === 'focus' ? 'Add a note. This becomes an action item.' : undefined)}${extras(key)}
+    </div>`;
+    const stepNav = html`<div class="step-nav"><button type="button" class="secondary back">Back</button><button type="button" class="next">Next</button></div>`;
+    const section = (title, sub, content, { id } = {}) => html`<details class="visit-sec" open ${id && raw(`id="${id}"`)} data-title="${title}">
+      <summary><strong>${title}</strong> ${sub && html`<span class="note">${sub}</span>`}</summary>${content}${stepNav}</details>`;
 
     const oaSection = (sec) => {
       const got = s.sections.find((x) => x.key === sec.key)?.got ?? 0;
-      return html`<details class="visit-sec" open><summary><strong>${sec.title}</strong> <span class="note">${got} of ${sec.points}</span></summary>
-        ${sec.items.map(
-          (i) => html`<div class="item">
-            <div class="label">${i.group ? html`<span class="note">${i.group}</span> ` : ''}${i.label} <span class="note">${i.kind === 'range' ? `0 to ${i.max}` : i.max} pt${i.max === 1 ? '' : 's'}</span></div>
-            ${select(i.key, choicesFor(i))}${extras(i.key)}
-          </div>`,
-        )}</details>`;
+      return section(sec.title, html`<span data-sec-score="${sec.key}">${got}</span> of ${sec.points}`, sec.items.map((i) =>
+        item('oa', i.key, html`${i.group ? html`<span class="note">${i.group}</span> ` : ''}${i.label}`, answerButtons(i.key, oaChoices(i)), { max: i.max, note: `${i.max} pt${i.max === 1 ? '' : 's'}` }),
+      ));
     };
+    const answeredCount = [...form.oa.sections.flatMap((x) => x.items), ...form.iowa.flatMap((g) => g.items)].filter((i) => a(i.key).value !== '').length;
+    const itemCount = form.oa.sections.reduce((t, x) => t + x.items.length, 0) + form.iowa.reduce((t, g) => t + g.items.length, 0);
 
-    const body = html`<h1>${KIND[visit.kind]}: ${store.number} ${store.town}</h1>
+    const body = html`<div class="visit-head" data-total="${s.total}" data-critical="${CRITICAL_POINTS}">
+        <div class="row"><a href="/visits" style="color:var(--navy-muted);text-decoration:none">‹ ${store.number} ${store.town}</a><span class="where" data-where>${KIND[visit.kind]}</span></div>
+        <div class="row"><span class="pts"><span data-score>${s.score}</span> pts</span><span class="stars ${!s.passed && 'fail'}" data-stars>${s.stars} star${s.stars === 1 ? '' : 's'}${s.passed ? '' : ' · FAIL'}</span></div>
+        <div class="bar"><div data-progress style="width:${itemCount ? Math.round((answeredCount / itemCount) * 100) : 0}%"></div></div>
+        <div class="where" data-summary>${answeredCount} of ${itemCount} answered${s.criticals.length ? ` · ${s.criticals.length} critical (−${CRITICAL_POINTS * s.criticals.length})` : ''}</div>
+      </div>
       ${problems && problems.length > 0 && html`<div class="flash error"><strong>Before you finish:</strong><ul>${problems.map((p) => html`<li>${p}</li>`)}</ul></div>`}
       ${scorecard(store, visit.visit_date)}
-      <p class="score-line">Score so far: <strong>${s.score}</strong> of ${s.total} ${STAR(s.stars)}${s.criticals.length ? ` · ${s.criticals.length} critical (−${CRITICAL_POINTS * s.criticals.length})` : ''}
-        <span class="note">Saved answers only. Anything scored short needs a note and a photo.</span></p>
       <form method="post" action="/visits/${visit.id}?${qs(req)}" enctype="multipart/form-data" class="visit-form">
-        <div class="card">
+        ${section('Visit details', '', html`<div class="item">
           <label>Date <input type="date" name="visit_date" value="${visit.visit_date}"></label>
           <label>Manager in charge <input type="text" name="manager" value="${visit.manager}" maxlength="120"></label>
-        </div>
+        </div>`)}
         ${followups.length > 0 &&
-        html`<details class="visit-sec" open><summary><strong>Action items from earlier visits</strong></summary>
-          ${followups.map(
-            (f) => html`<div class="item">
-              <div class="label ${f.priority && 'bad-text'}">${f.title} <span class="note">${prettyDate(f.visit_date)}${f.note ? ` · ${f.note}` : ''}</span>
-                ${f.status === 'fixed' && html`<div class="note">Store marked it fixed: ${f.fixed_note}</div>`}
-                ${photoThumbs(db.prepare('SELECT id FROM photos WHERE action_item_id = ?').all(f.id).map((p) => p.id))}</div>
-              ${select(`fu${f.id}`, [['fixed', 'Fixed, close it'], ['open', 'Still open']])}
-              <div class="extras"><input type="text" name="n_fu${f.id}" value="${a(`fu${f.id}`).note}" placeholder="Note" maxlength="2000"></div>
-            </div>`,
-          )}</details>`}
-        <details class="visit-sec" open><summary><strong>Critical operations elements</strong> <span class="note">−${CRITICAL_POINTS} each</span></summary>
-          ${form.oa.criticals.map(
-            (c) => html`<div class="item">
-              <div class="label"><span class="note">${c.group}</span> ${c.label}</div>
-              <label class="checks" style="margin:0"><input type="checkbox" name="v_${c.key}" value="found" ${a(c.key).value === 'found' && 'checked'}> Found</label>
-              ${extras(c.key)}
-            </div>`,
-          )}</details>
+        section('Action items from earlier visits', 'Close what’s fixed', followups.map(
+          (f) => html`<div class="item" data-section="followup" data-key="fu${f.id}">
+            <div class="label ${f.priority && 'bad-text'}"><span>${f.title}</span><span class="note">${prettyDate(f.visit_date)}</span></div>
+            ${f.note && html`<div class="note">${f.note}</div>`}
+            ${f.status === 'fixed' && html`<div class="note">Store marked it fixed: ${f.fixed_note}</div>`}
+            ${photoThumbs(db.prepare('SELECT id FROM photos WHERE action_item_id = ?').all(f.id).map((p) => p.id))}
+            ${answerButtons(`fu${f.id}`, [['fixed', 'Fixed, close it', 'yes'], ['open', 'Still open', 'no']], { photo: false })}
+            <div class="extras"><input type="text" name="n_fu${f.id}" value="${a(`fu${f.id}`).note}" placeholder="Note" maxlength="2000" aria-label="Note"></div>
+          </div>`,
+        ))}
+        ${section('Critical operations elements', `−${CRITICAL_POINTS} each`, form.oa.criticals.map((c) =>
+          item('critical', c.key, html`<span class="note">${c.group}</span> ${c.label}`, html`<div class="answers">
+            <input type="checkbox" id="r_${c.key}" name="v_${c.key}" value="found" ${a(c.key).value === 'found' && 'checked'}><label for="r_${c.key}" class="no">Found</label>${camera(c.key)}</div>`),
+        ))}
         ${form.oa.sections.map(oaSection)}
-        <details class="visit-sec" open><summary><strong>Iowa food safety</strong> <span class="note">Not scored. 2017 FDA Food Code as adopted by Iowa (IAC 481-31). A fail needs a note and a photo.</span></summary>
-          ${form.iowa.map(
-            (g) => html`<h4>${g.title}</h4>${g.items.map(
-              (i) => html`<div class="item">
-                <div class="label"><span class="tag lvl-${i.level}" title="${LEVELS[i.level]}">${i.level}</span> ${i.label}</div>
-                ${select(i.key, [['pass', 'Pass'], ['fail', 'Fail'], ['na', 'N/A']])}${extras(i.key)}
-              </div>`,
-            )}`,
-          )}</details>
+        ${section('Iowa food safety', 'Not scored · 2017 FDA Food Code as adopted by Iowa (IAC 481-31)', form.iowa.map(
+          (g) => html`<h4>${g.title}</h4>${g.items.map((i) =>
+            item('iowa', i.key, html`<span class="tag lvl-${i.level}" title="${LEVELS[i.level]}">${i.level}</span> ${i.label}`, answerButtons(i.key, [['pass', 'Pass', 'yes'], ['fail', 'Fail', 'no'], ['na', 'N/A', '']])),
+          )}`,
+        ))}
         ${form.oa.focus.length > 0 &&
-        html`<details class="visit-sec"><summary><strong>DM focus</strong> <span class="note">Not scored</span></summary>
-          ${form.oa.focus.map(
-            (f) => html`<div class="item">
-              <div class="label">${f.label}</div>
-              ${select(f.key, [['ok', 'OK'], ['work', 'Needs work'], ['na', 'N/A']])}${extras(f.key)}
-            </div>`,
-          )}</details>`}
-        <div class="card">
+        section('DM focus', 'Not scored', form.oa.focus.map((f) =>
+          item('focus', f.key, f.label, answerButtons(f.key, [['ok', 'OK', 'yes'], ['work', 'Needs work', 'no'], ['na', 'N/A', '']])),
+        ))}
+        ${section('Notes and finish', '', html`<div class="item">
           <label for="notes_store">Notes for the store <span class="note">(go in the report)</span></label>
-          <textarea id="notes_store" name="notes_store" rows="4" style="width:100%">${visit.notes_store}</textarea>
+          <textarea id="notes_store" name="notes_store" rows="4">${visit.notes_store}</textarea>
           ${visit.kind === 'dm' && html`<label for="notes_private">Private notes <span class="note">(only DMs and the owner see these)</span></label>
-          <textarea id="notes_private" name="notes_private" rows="3" style="width:100%">${visit.notes_private}</textarea>`}
-        </div>
+          <textarea id="notes_private" name="notes_private" rows="3">${visit.notes_private}</textarea>`}
+        </div>`)}
         <div class="sticky-actions">
           <button name="action" value="save" class="secondary">Save</button>
           <button name="action" value="finish">Finish visit</button>
         </div>
       </form>
       <form method="post" action="/visits/${visit.id}/delete" class="inline">${csrfField(req)}<button class="link">Delete this draft</button></form>
-      <script src="/photos.js"></script>`;
+      <script src="/photos.js"></script>
+      <script src="/visit.js"></script>`;
     return layout(req, { title: `${KIND[visit.kind]} ${store.number}`, body, flash });
   }
 

@@ -14,6 +14,7 @@ import { visitsRoutes } from './routes/visits.js';
 import { certsRoutes } from './routes/certs.js';
 import { notesRoutes } from './routes/notes.js';
 import { digestRoutes } from './routes/digest.js';
+import { homeRoutes } from './routes/home.js';
 
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 
@@ -65,7 +66,8 @@ export function createApp({ db, secureCookies = false, limiter = createLoginLimi
     next();
   });
 
-  app.get('/', (req, res) => res.redirect('/metrics'));
+  app.get('/', (req, res) => res.redirect('/home'));
+  app.use(homeRoutes({ db, timeZone }));
   app.use('/metrics', metricsRoutes({ db, timeZone }));
   app.use('/forecast', forecastRoutes({ db, timeZone }));
   app.use('/events', eventsRoutes({ db, timeZone, searchClient, weatherFetch }));

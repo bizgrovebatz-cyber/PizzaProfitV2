@@ -2,7 +2,7 @@ import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { periodFor, periodRange, weekFor, rangeFor, shiftRange, today } from '../src/calendar.js';
 import { parseKeysRows, parseKeysFile, datesFromText, weeksIn } from '../src/reports.js';
-import { pickRows, combine, goalStatus, formatValue } from '../src/metrics.js';
+import { pickRows, combine, goalStatus, goalTone, formatValue } from '../src/metrics.js';
 import { summaryRows, costsRows, toXlsx } from './fixtures.js';
 import { startApp, Client, OWNER } from './helpers.js';
 
@@ -143,7 +143,7 @@ test('uploading keeps only the app’s stores and fills in the metrics table', a
   // 1785 misses Food Variance (−1.20 vs ±0.8) and SPLH ($45 vs $49).
   assert.match(page, /class="num bad" title="Goal: within ±0.8 pts">−1.20</);
   // Stores with no upload that day say so.
-  assert.match(page, /1717 <span class="muted">Carroll<\/span>\s*<div class="note bad-text">missing/);
+  assert.match(page, /1717<\/a> <span class="muted">Carroll<\/span>\s*<div class="note bad-text">missing/);
 
   // Re-uploading the same day replaces it instead of doubling it.
   await uploadFiles(owner, [['again.xlsx', await toXlsx(summaryRows('2026-12-05', '2026-12-05', [{ number: '1712', sales: 3100 }]))]]);
@@ -204,4 +204,37 @@ test('a GM sees their own store’s numbers and only its rank among the others',
   assert.match(page, /<strong>Extremes<\/strong> #2 of 3/);
   assert.match(page, /<strong>OTD<\/strong> #2 of 3/);
   assert.doesNotMatch((await owner.get('/metrics?view=day&date=2026-12-05')).text, /Where 1712 ranks/);
+});
+
+test('amber means a miss of 5% of the goal or less', () => {
+  assert.equal(goalTone('splh', 50, 51), 'near');
+  assert.equal(goalTone('splh', 48, 51), 'bad');
+  assert.equal(goalTone('splh', 52, 51), 'good');
+  assert.equal(goalTone('otd', 16.5, 16), 'near');
+  assert.equal(goalTone('otd', 17.5, 16), 'bad');
+});
+
+test('home shows a card per store, and the store page shows tiles and next week', async () => {
+  const owner = new Client(ctx.base);
+  await owner.login(OWNER.login, OWNER.password);
+  const day = today('America/Chicago');
+  const stores = [{ number: '1712', sales: 3000, splh: 55 }, { number: '1785', sales: 2500, splh: 45 }];
+  const prev = new Date(`${day}T12:00:00Z`);
+  prev.setUTCDate(prev.getUTCDate() - 1);
+  const y = prev.toISOString().slice(0, 10);
+  await uploadFiles(owner, [
+    [`Keys Summary (${y}).xlsx`, await toXlsx(summaryRows(y, y, stores))],
+    [`Keys Costs (${y}).xlsx`, await toXlsx(costsRows(y, y, stores))],
+  ]);
+  assert.equal((await owner.get('/')).location, '/home');
+  const home = await owner.get('/home');
+  assert.equal(home.status, 200);
+  assert.equal((home.text.match(/class="store-card[ "]/g) || []).length, 5);
+  assert.match(home.text, /\$3,000/);
+  const id = ctx.db.prepare("SELECT id FROM stores WHERE number = '1712'").get().id;
+  const page = await owner.get(`/stores/${id}`);
+  assert.equal(page.status, 200);
+  assert.match(page.text, /class="tile/);
+  assert.match(page.text, /Next week/);
+  assert.equal((await owner.get('/stores/99999')).status, 404);
 });

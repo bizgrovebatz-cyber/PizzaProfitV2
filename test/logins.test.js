@@ -47,7 +47,7 @@ test('pages need a login', async () => {
 test('the owner sees all five Iowa stores', async () => {
   const owner = await ownerClient();
   const home = await owner.get('/metrics');
-  for (const n of ['1712', '1717', '1731', '1777', '1785']) assert.match(home.text, new RegExp(`scope="row">${n} `));
+  for (const n of ['1712', '1717', '1731', '1777', '1785']) assert.match(home.text, new RegExp(`scope="row"><a href="/stores/\\d+">${n}</a> `));
 });
 
 test('a wrong password is refused, and repeated tries are locked out', async () => {
@@ -62,8 +62,8 @@ test('a GM sees only their store and cannot open owner pages', async () => {
   const owner = await ownerClient();
   const gm = await createAndActivate(owner, { login: 'dp1712', name: 'Adel GM', role: 'gm', stores: ['1712'] });
   const home = await gm.get('/metrics');
-  assert.match(home.text, /scope="row">1712 /);
-  assert.doesNotMatch(home.text, /scope="row">1717 /);
+  assert.match(home.text, /scope="row"><a href="\/stores\/\d+">1712<\/a> /);
+  assert.doesNotMatch(home.text, /scope="row"><a href="\/stores\/\d+">1717<\/a> /);
   assert.equal((await gm.get('/admin/users')).status, 403);
   assert.equal((await gm.post('/admin/stores', { number: '9999', town: 'X', area: 'Y' })).status, 403);
 });
@@ -72,9 +72,9 @@ test('a DM sees the stores assigned to them', async () => {
   const owner = await ownerClient();
   const dm = await createAndActivate(owner, { login: 'dm@example.com', name: 'DM', role: 'dm', stores: ['1731', '1777'] });
   const home = await dm.get('/metrics');
-  assert.match(home.text, /scope="row">1731 /);
-  assert.match(home.text, /scope="row">1777 /);
-  assert.doesNotMatch(home.text, /scope="row">1785 /);
+  assert.match(home.text, /scope="row"><a href="\/stores\/\d+">1731<\/a> /);
+  assert.match(home.text, /scope="row"><a href="\/stores\/\d+">1777<\/a> /);
+  assert.doesNotMatch(home.text, /scope="row"><a href="\/stores\/\d+">1785<\/a> /);
 });
 
 test('login rules: GM needs exactly one store, DM at least one, logins are unique', async () => {
@@ -134,7 +134,7 @@ test('the owner can add a store, and names are escaped on the page', async () =>
   const owner = await ownerClient();
   const added = await owner.post('/admin/stores', { number: '6101', town: 'Lincoln', area: 'Lincoln' });
   assert.equal(added.location, '/admin/stores?msg=storeAdded');
-  assert.match((await owner.get('/metrics')).text, /scope="row">6101 /);
+  assert.match((await owner.get('/metrics')).text, /scope="row"><a href="\/stores\/\d+">6101<\/a> /);
 
   await owner.post('/admin/users', { login: 'xss', name: '<script>alert(1)</script>', role: 'gm', stores: storeId('1712') });
   const list = await owner.get('/admin/users');
