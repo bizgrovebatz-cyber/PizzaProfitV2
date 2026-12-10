@@ -101,6 +101,69 @@ CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+
+-- Store visits. kind 'dm' is a DM visit; 'self' is a GM scoring their own store, kept apart.
+-- form is a copy of the OA form used, so later form changes leave old visits alone.
+CREATE TABLE IF NOT EXISTS visits (
+  id INTEGER PRIMARY KEY,
+  store_id INTEGER NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('dm', 'self')),
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'done')),
+  visit_date TEXT NOT NULL,
+  manager TEXT NOT NULL DEFAULT '',
+  notes_store TEXT NOT NULL DEFAULT '',
+  notes_private TEXT NOT NULL DEFAULT '',
+  form TEXT NOT NULL,
+  score INTEGER,
+  stars INTEGER,
+  criticals INTEGER,
+  started_at TEXT NOT NULL DEFAULT (datetime('now')),
+  finished_at TEXT
+);
+CREATE INDEX IF NOT EXISTS visits_store ON visits (store_id, kind, status, visit_date);
+
+-- section: oa (scored), critical, focus (DM checklist, unscored), iowa (food safety, unscored), followup (last visit's items)
+CREATE TABLE IF NOT EXISTS visit_answers (
+  visit_id INTEGER NOT NULL REFERENCES visits(id) ON DELETE CASCADE,
+  item_key TEXT NOT NULL,
+  section TEXT NOT NULL,
+  value TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (visit_id, item_key)
+);
+
+CREATE TABLE IF NOT EXISTS action_items (
+  id INTEGER PRIMARY KEY,
+  store_id INTEGER NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
+  visit_id INTEGER NOT NULL REFERENCES visits(id) ON DELETE CASCADE,
+  item_key TEXT NOT NULL,
+  section TEXT NOT NULL,
+  title TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  priority INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'fixed', 'closed')),
+  fixed_note TEXT NOT NULL DEFAULT '',
+  fixed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  fixed_at TEXT,
+  closed_visit_id INTEGER REFERENCES visits(id) ON DELETE SET NULL,
+  closed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS action_items_store ON action_items (store_id, status);
+
+-- Photos for a visit item, or for an action item marked fixed.
+CREATE TABLE IF NOT EXISTS photos (
+  id INTEGER PRIMARY KEY,
+  store_id INTEGER NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
+  visit_id INTEGER REFERENCES visits(id) ON DELETE CASCADE,
+  item_key TEXT,
+  action_item_id INTEGER REFERENCES action_items(id) ON DELETE CASCADE,
+  mime TEXT NOT NULL,
+  data BLOB NOT NULL,
+  uploaded_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  uploaded_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS photos_visit ON photos (visit_id, item_key);
 `;
 
 export function openDb(file) {
@@ -149,5 +212,8 @@ function migrate(db) {
     db.exec('ALTER TABLE stores ADD COLUMN forecast_recent_only INTEGER NOT NULL DEFAULT 0');
     // Carroll opened in 2025, so last year's sales aren't a fair guide yet.
     db.prepare("UPDATE stores SET forecast_recent_only = 1 WHERE number = '1717'").run();
+  }
+  if (!hasColumn(db, 'stores', 'email')) {
+    db.exec("ALTER TABLE stores ADD COLUMN email TEXT NOT NULL DEFAULT ''");
   }
 }

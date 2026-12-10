@@ -10,6 +10,7 @@ import { goalsRoutes } from './routes/goals.js';
 import { forecastRoutes } from './routes/forecast.js';
 import { eventsRoutes } from './routes/events.js';
 import { socialRoutes } from './routes/social.js';
+import { visitsRoutes } from './routes/visits.js';
 
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 
@@ -66,6 +67,7 @@ export function createApp({ db, secureCookies = false, limiter = createLoginLimi
   app.use('/forecast', forecastRoutes({ db, timeZone }));
   app.use('/events', eventsRoutes({ db, timeZone, searchClient }));
   app.use('/social', socialRoutes({ db, timeZone, writerClient }));
+  app.use('/visits', visitsRoutes({ db, timeZone }));
   app.use('/upload', requireCapability('data.upload'), uploadRoutes({ db }));
   app.use('/admin/goals', requireCapability('goals.manage'), goalsRoutes({ db }));
   app.use('/admin', requireCapability('users.manage'), adminRoutes({ db }));

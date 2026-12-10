@@ -86,3 +86,30 @@ table.forecast .actual .note { display: block; }
 .posts { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin-bottom: .5rem; }
 .post-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: .25rem; }
 .post textarea { width: 100%; box-sizing: border-box; font: inherit; resize: vertical; }
+
+/* Store visits */
+td.warn-cell { color: #7a5600; background: #fdf7e6; font-weight: 600; }
+.visit-sec { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 18px; margin-bottom: 14px; }
+.visit-sec summary { cursor: pointer; padding: 4px 0; }
+.visit-sec h4 { margin: 14px 0 4px; }
+.visit-form .item { display: grid; grid-template-columns: 1fr 150px; gap: 6px 12px; padding: 10px 0; border-top: 1px solid var(--line); align-items: start; }
+.visit-form .item .extras { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.visit-form .item .extras input[type=text] { flex: 1 1 240px; margin: 0; }
+.visit-form .item select { margin: 0; }
+.visit-form .card label { display: inline-block; margin-right: 18px; vertical-align: top; }
+.visit-form .card label input { display: block; margin-top: 4px; }
+.thumb { width: 56px; height: 56px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); vertical-align: middle; }
+.sticky-actions { position: sticky; bottom: 0; background: var(--bg); padding: 10px 0; border-top: 1px solid var(--line); }
+.sticky-actions button { margin: 0 8px 0 0; }
+.tag.lvl-P { background: #fdf0f1; color: var(--bad); font-weight: 700; }
+.tag.lvl-Pf { background: #fdf7e6; color: #7a5600; font-weight: 700; }
+ul.actions li { margin-bottom: 8px; }
+details.fix { display: inline-block; margin-left: 6px; }
+details.fix form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+details.fix input { margin: 0; }
+.big-score { font-size: 32px; font-weight: 700; }
+.scorecard .rank { padding: 6px 10px; border-radius: 8px; }
+.scorecard .rank.good { background: #eefaf2; color: var(--good); }
+.scorecard .rank.bad { background: #fdf0f1; color: var(--bad); }
+.scorecard .big { font-size: 20px; font-weight: 700; }
+@media (max-width: 600px) { .visit-form .item { grid-template-columns: 1fr; } }
