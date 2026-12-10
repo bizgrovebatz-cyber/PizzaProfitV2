@@ -2,6 +2,7 @@ import express from 'express';
 import { storesFor, can } from '../permissions.js';
 import { today, addDays, isDate, prettyDate } from '../calendar.js';
 import { transaction } from '../db.js';
+import { runSearch, searchAvailable, searchRunning, getSetting } from '../eventSearch.js';
 import { html, layout, csrfField } from '../views.js';
 
 const pctText = (v) => `${v >= 0 ? '+' : '−'}${Math.abs(+(v * 100).toFixed(1))}%`;
@@ -13,8 +14,25 @@ function readPct(v) {
   return Number.isFinite(n) && Math.abs(n) <= 100 ? n / 100 : null;
 }
 
-export function eventsRoutes({ db, timeZone }) {
+export function eventsRoutes({ db, timeZone, searchClient }) {
   const r = express.Router();
+
+  const searchPanel = (req) => {
+    if (!searchClient && !searchAvailable()) {
+      return html`<p class="flash warn">The automatic search is off. Add an ANTHROPIC_API_KEY setting where the app is hosted to turn it on.
+        You can still add events by hand below.</p>`;
+    }
+    const last = JSON.parse(getSetting(db, 'last_search') || 'null');
+    const when = last && new Date(last.at).toLocaleString('en-US', { timeZone, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    return html`<div class="card">
+      <p style="margin-top:0">Every Monday morning the app searches the web for each town’s events and nearby competitor deals for the week.
+        What it finds waits here for you.</p>
+      ${searchRunning()
+        ? html`<p><strong>Searching now.</strong> This takes a few minutes. Refresh the page to see new events.</p>`
+        : last && html`<p class="muted">Last search: ${when}, found ${last.added} new.${last.errors?.length ? ` Problems: ${last.errors.join('; ')}` : ''}</p>`}
+      <form method="post" action="/events/search" class="inline">${csrfField(req)}<button class="secondary small" ${searchRunning() && 'disabled'}>Search again now</button></form>
+    </div>`;
+  };
 
   const page = (req, flash) => {
     const now = today(timeZone);
@@ -65,6 +83,7 @@ export function eventsRoutes({ db, timeZone }) {
       body: html`<h1>Local events and competitor deals</h1>
       <p>Events can make a store busier (a home game or homecoming) or slower (everyone’s at the fair). Only approved events change the forecast,
         by the percent shown for each store.</p>
+      ${approver && searchPanel(req)}
       ${approver && html`<h2>Waiting for you</h2>${table(byStatus('pending'), 'Nothing to review.')}`}
       <h2>Approved</h2>${table(byStatus('approved'), 'No approved events coming up.')}
       ${approver &&
@@ -89,7 +108,7 @@ export function eventsRoutes({ db, timeZone }) {
   };
 
   r.get('/', (req, res) => {
-    const msgs = { added: 'Event added and approved.', saved: 'Saved.' };
+    const msgs = { added: 'Event added and approved.', saved: 'Saved.', searching: 'Search started.' };
     res.send(page(req, msgs[req.query.msg] && { type: 'ok', text: msgs[req.query.msg] }));
   });
 
@@ -116,6 +135,13 @@ export function eventsRoutes({ db, timeZone }) {
       for (const id of storeIds) ins.run(id, kind, title, start, end, pct, pct);
     });
     res.redirect('/events?msg=added');
+  });
+
+  r.post('/search', (req, res) => {
+    if (!can(req.user, 'events.approve')) return res.status(403).send('Not allowed.');
+    if (!searchClient && !searchAvailable()) return res.redirect('/events');
+    runSearch(db, { client: searchClient, timeZone });
+    res.redirect('/events?msg=searching');
   });
 
   r.post('/:id', (req, res) => {
