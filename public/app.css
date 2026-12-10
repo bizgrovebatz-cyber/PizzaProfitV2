@@ -75,3 +75,14 @@ table.forecast th.today { color: var(--accent); }
 .evform { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 details summary { cursor: pointer; color: var(--muted); margin: 16px 0 8px; }
 table.forecast .actual .note { display: block; }
+.ranks .rank { display: inline-block; margin-right: 18px; }
+
+/* Coupon posts */
+.card.below { border-left: 4px solid var(--bad); }
+.card .up { color: var(--good); }
+.card .down { color: var(--bad); }
+.deal { margin-top: 1rem; }
+.deal h4 { margin: 0 0 .5rem; }
+.posts { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin-bottom: .5rem; }
+.post-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: .25rem; }
+.post textarea { width: 100%; box-sizing: border-box; font: inherit; resize: vertical; }

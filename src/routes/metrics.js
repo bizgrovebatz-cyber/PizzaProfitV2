@@ -1,7 +1,7 @@
 import express from 'express';
 import { storesFor, can } from '../permissions.js';
 import { rangeFor, shiftRange, prettyRange, prettyDate, today, addDays, isDate } from '../calendar.js';
-import { METRICS, buildTable, formatValue, goalLabel, missingUploads } from '../metrics.js';
+import { METRICS, buildTable, formatValue, goalLabel, missingUploads, ranksFor } from '../metrics.js';
 import { html, layout } from '../views.js';
 
 const VIEWS = { day: 'Day', week: 'Week', period: 'Period' };
@@ -18,6 +18,13 @@ export function metricsRoutes({ db, timeZone }) {
     const stores = storesFor(db, req.user);
     const { storeRows, totals } = buildTable(db, stores, range);
     const columns = METRICS.filter((m) => all || m.main);
+
+    // Someone who can't see other stores' numbers sees only where their store ranks.
+    let rankRows = [];
+    if (!can(req.user, 'metrics.viewOtherStores') && stores.length) {
+      const everyone = buildTable(db, db.prepare('SELECT * FROM stores WHERE active = 1 ORDER BY number').all(), range);
+      rankRows = stores.map((s) => ({ store: s, ranks: ranksFor(everyone, s.id) }));
+    }
 
     const link = (changes) => {
       const q = new URLSearchParams({ view, date, ...(all ? { cols: 'all' } : {}), ...changes });
@@ -79,6 +86,11 @@ export function metricsRoutes({ db, timeZone }) {
           ${storeRows.length > 1 &&
           html`<tfoot><tr><th scope="row">All stores</th>${columns.map((m) => html`<td class="num">${formatValue(m.unit, totals[m.key])}</td>`)}</tr></tfoot>`}
         </table></div>
+        ${rankRows.map(
+          (r) => html`<div class="card ranks"><h2 style="margin-top:0">Where ${r.store.number} ranks</h2>
+            <p>${r.ranks.map((x) => html`<span class="rank"><strong>${x.label}</strong> ${x.rank ? `#${x.rank} of ${x.of}` : 'no data'}</span>`)}</p>
+            <p class="note">Among the stores with numbers for this ${view}. #1 is best.</p></div>`,
+        )}
         <p class="legend"><span class="good">Green</span> meets the store’s goal, <span class="bad">red</span> misses it,
           grey has no goal. Hover over a number to see its goal.
           <a href="${link({ cols: all ? '' : 'all' })}">${all ? 'Show fewer columns' : 'Show all columns'}</a>

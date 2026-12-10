@@ -9,6 +9,7 @@ import { uploadRoutes } from './routes/upload.js';
 import { goalsRoutes } from './routes/goals.js';
 import { forecastRoutes } from './routes/forecast.js';
 import { eventsRoutes } from './routes/events.js';
+import { socialRoutes } from './routes/social.js';
 
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 
@@ -29,7 +30,7 @@ export function ensureOwner(db, { login, name, password } = {}) {
   return true;
 }
 
-export function createApp({ db, secureCookies = false, limiter = createLoginLimiter(), timeZone, searchClient }) {
+export function createApp({ db, secureCookies = false, limiter = createLoginLimiter(), timeZone, searchClient, writerClient }) {
   const app = express();
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
@@ -64,6 +65,7 @@ export function createApp({ db, secureCookies = false, limiter = createLoginLimi
   app.use('/metrics', metricsRoutes({ db, timeZone }));
   app.use('/forecast', forecastRoutes({ db, timeZone }));
   app.use('/events', eventsRoutes({ db, timeZone, searchClient }));
+  app.use('/social', socialRoutes({ db, timeZone, writerClient }));
   app.use('/upload', requireCapability('data.upload'), uploadRoutes({ db }));
   app.use('/admin/goals', requireCapability('goals.manage'), goalsRoutes({ db }));
   app.use('/admin', requireCapability('users.manage'), adminRoutes({ db }));

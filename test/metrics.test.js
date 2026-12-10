@@ -177,3 +177,31 @@ test('only the owner can upload or change goals; goals change green and red', as
   assert.equal((await dm.get('/admin/goals')).status, 403);
   assert.equal((await dm.get('/metrics')).status, 200);
 });
+
+test('a GM sees their own store’s numbers and only its rank among the others', async () => {
+  const owner = new Client(ctx.base);
+  await owner.login(OWNER.login, OWNER.password);
+  const stores = [
+    { number: '1712', sales: 3000, orders: 120, otd: 15, extremes_pct: 0.05, splh: 60, food_var: 0.002 },
+    { number: '1717', sales: 4000, orders: 150, otd: 18, extremes_pct: 0.03, splh: 55, food_var: -0.001 },
+    { number: '1731', sales: 3500, orders: 130, otd: 14, extremes_pct: 0.09, splh: 50, food_var: 0.01 },
+  ];
+  await uploadFiles(owner, [
+    ['s.xlsx', await toXlsx(summaryRows('2026-12-05', '2026-12-05', stores))],
+    ['c.xlsx', await toXlsx(costsRows('2026-12-05', '2026-12-05', stores))],
+  ]);
+  const id = (n) => ctx.db.prepare('SELECT id FROM stores WHERE number = ?').get(n).id;
+  ctx.db.prepare("INSERT INTO users (login, name, role, password_hash) VALUES ('gm', 'GM', 'gm', 'x')").run();
+  const gmId = ctx.db.prepare("SELECT id FROM users WHERE login = 'gm'").get().id;
+  ctx.db.prepare('INSERT INTO user_stores (user_id, store_id) VALUES (?, ?)').run(gmId, id('1712'));
+  const { createSession } = await import('../src/auth.js');
+  const gm = new Client(ctx.base);
+  gm.cookie = `pp_session=${createSession(ctx.db, gmId).token}`;
+  const page = (await gm.get('/metrics?view=day&date=2026-12-05')).text;
+  assert.doesNotMatch(page, /\$4,000|\$3,500/, 'other stores’ numbers stay hidden');
+  assert.match(page, /<strong>SPLH<\/strong> #1 of 3/);
+  assert.match(page, /<strong>Food Var<\/strong> #2 of 3/);
+  assert.match(page, /<strong>Extremes<\/strong> #2 of 3/);
+  assert.match(page, /<strong>OTD<\/strong> #2 of 3/);
+  assert.doesNotMatch((await owner.get('/metrics?view=day&date=2026-12-05')).text, /Where 1712 ranks/);
+});
