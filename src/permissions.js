@@ -17,11 +17,13 @@ const CAPABILITIES = {
     'goals.manage',
     'events.approve',
     'audits.run',
+    'audits.manageForm',
     'metrics.viewOtherStores',
   ]),
   dm: new Set(['audits.run', 'metrics.viewOtherStores']),
   // A GM sees their own store in full and only its rank among the others.
-  gm: new Set([]),
+  // GMs can score their own store (a self OA) and mark action items fixed.
+  gm: new Set(['audits.self']),
 };
 
 export function can(user, capability) {

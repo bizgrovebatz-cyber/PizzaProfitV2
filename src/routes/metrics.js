@@ -1,6 +1,7 @@
 import express from 'express';
 import { storesFor, can } from '../permissions.js';
 import { rangeFor, shiftRange, prettyRange, prettyDate, today, addDays, isDate } from '../calendar.js';
+import { dueList } from '../visits.js';
 import { METRICS, buildTable, formatValue, goalLabel, missingUploads, ranksFor } from '../metrics.js';
 import { html, layout } from '../views.js';
 
@@ -34,6 +35,7 @@ export function metricsRoutes({ db, timeZone }) {
     const prev = shiftRange(view, date, -1);
     const next = shiftRange(view, date, 1);
     const missing = can(req.user, 'data.upload') ? missingUploads(db, today(timeZone)) : [];
+    const lateVisits = can(req.user, 'audits.run') ? dueList(db, storesFor(db, req.user), today(timeZone)).filter((d) => d.state !== 'ok') : [];
 
     const cell = (row, m) => {
       const v = row.values[m.key];
@@ -62,6 +64,8 @@ export function metricsRoutes({ db, timeZone }) {
         </form>
       </div>
 
+      ${lateVisits.length > 0 &&
+      html`<p class="flash error">Store visits due: ${lateVisits.map((d) => `${d.store.number} ${d.store.town}${d.state === 'overdue' ? (d.lastDate ? ` (${-d.daysLeft} days late)` : ' (never visited)') : ' (today)'}`).join(', ')}. <a href="/visits">Store visits</a></p>`}
       ${missing.length > 0 &&
       html`<p class="flash warn">Still needed: ${missing.slice(0, 6).map(
         (m, i) => html`${i ? ', ' : ''}${prettyDate(m.day)} (${m.reports.map((x) => (x === 'summary' ? 'Summary' : 'Costs')).join(' + ')})`,

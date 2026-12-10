@@ -47,7 +47,17 @@ It starts with the five Iowa stores: 1712 Adel, 1717 Carroll, 1731 Norwalk, 1777
 - **GM ranks**: a GM sees their own store in full, plus where it ranks among the active stores on each bonus metric
   (SPLH, Food Var, Extremes, OTD), without the other stores' numbers.
 
-Coming next: store visits.
+- **Store visits** (*Visits*): DMs score a visit on the OA form with the same points and stars as the real OA
+  (100 points, criticals take off 10 each, under 70 fails). Each visit also has an unscored **Iowa food safety**
+  section (36 items from the 2017 FDA Food Code as Iowa adopts it in IAC 481-31, tagged Priority, Priority Foundation
+  or Core; see `src/forms/iowa.js`) and an unscored **DM focus** section. Anything scored short, any critical found and
+  any food safety fail needs a note and a photo, and becomes an action item. The GM can mark an item fixed with a
+  photo; it closes only when the DM confirms it on the next visit. The report puts Priority food safety fails first
+  and opens in the DM's email app addressed to the store email, copied to the address set on the Visit form page.
+  Private notes stay out of it. Each store is due a DM visit every 7 days; late stores show in red on Visits and
+  on the Metrics page. GMs can run a **self OA** on their own store, kept apart from DM visits.
+- **The OA form is not in this code.** It is Domino's material, so the owner pastes or uploads it on *Visits → Visit
+  form*, in the Markdown layout described at the top of `src/forms/oa.js`. Every visit keeps a copy of the form it used.
 
 ### How multi-day numbers are worked out
 
