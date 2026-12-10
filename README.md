@@ -31,7 +31,13 @@ It starts with the five Iowa stores: 1712 Adel, 1717 Carroll, 1731 Norwalk, 1777
 - **Events**: local events and competitor deals, one per store with its own percent. Only approved events change the
   forecast. The owner can add events by hand, approve or dismiss them, and change each store's percent.
 
-Coming next: the Monday search for events and competitor deals, then store visits and coupon posts.
+- **Event search**: every Monday after 6 AM (store time) the app asks Claude (`claude-opus-5-5` with web search) to find
+  each town's events and nearby competitor deals (Pizza Hut, Casey's, Papa John's, Little Caesars, local pizza places)
+  from that day through Sunday. Each finding comes with a suggested percent and a source link, and waits on the Events
+  page for the owner to approve, change or dismiss. The owner can also run it again from the Events page. Needs an
+  `ANTHROPIC_API_KEY` setting; without one the search is off and events can still be added by hand. See `src/eventSearch.js`.
+
+Coming next: store visits and coupon posts.
 
 ### How multi-day numbers are worked out
 
@@ -58,7 +64,8 @@ Run the tests with `npm test`.
 ## Put it online (Render)
 
 1. In Render, choose **New → Blueprint** and pick this repository. It reads `render.yaml`.
-2. Fill in `OWNER_LOGIN`, `OWNER_NAME` and `OWNER_PASSWORD` (at least 10 characters).
+2. Fill in `OWNER_LOGIN`, `OWNER_NAME` and `OWNER_PASSWORD` (at least 10 characters), and `ANTHROPIC_API_KEY`
+   for the weekly event search (create a key at https://platform.claude.com/settings/keys).
 3. Deploy, open the address Render gives you, and log in.
 
 The database is one file on the attached disk at `/data/pizza-profit.db`. The disk needs Render's Starter plan

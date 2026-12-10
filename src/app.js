@@ -29,7 +29,7 @@ export function ensureOwner(db, { login, name, password } = {}) {
   return true;
 }
 
-export function createApp({ db, secureCookies = false, limiter = createLoginLimiter(), timeZone }) {
+export function createApp({ db, secureCookies = false, limiter = createLoginLimiter(), timeZone, searchClient }) {
   const app = express();
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
@@ -63,7 +63,7 @@ export function createApp({ db, secureCookies = false, limiter = createLoginLimi
   app.get('/', (req, res) => res.redirect('/metrics'));
   app.use('/metrics', metricsRoutes({ db, timeZone }));
   app.use('/forecast', forecastRoutes({ db, timeZone }));
-  app.use('/events', eventsRoutes({ db, timeZone }));
+  app.use('/events', eventsRoutes({ db, timeZone, searchClient }));
   app.use('/upload', requireCapability('data.upload'), uploadRoutes({ db }));
   app.use('/admin/goals', requireCapability('goals.manage'), goalsRoutes({ db }));
   app.use('/admin', requireCapability('users.manage'), adminRoutes({ db }));
