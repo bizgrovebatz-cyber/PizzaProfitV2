@@ -15,6 +15,8 @@ function readPct(v) {
   return Number.isFinite(n) && Math.abs(n) <= 100 ? n / 100 : null;
 }
 
+const marketingNav = (on) => html`<nav class="subnav" aria-label="Marketing"><a href="/social" class="${on === 'social' && 'on'}">Coupon posts</a><a href="/events" class="${on === 'events' && 'on'}">Events and weather</a></nav>`;
+
 export function eventsRoutes({ db, timeZone, searchClient, weatherFetch }) {
   const r = express.Router();
 
@@ -95,7 +97,7 @@ export function eventsRoutes({ db, timeZone, searchClient, weatherFetch }) {
     return layout(req, {
       title: 'Events',
       flash,
-      body: html`<h1>Local events and competitor deals</h1>
+      body: html`${marketingNav('events')}<h1>Local events and competitor deals</h1>
       <p>Events can make a store busier (a home game or homecoming) or slower (everyone’s at the fair). Only approved events change the forecast,
         by the percent shown for each store.</p>
       ${approver && searchPanel(req)}

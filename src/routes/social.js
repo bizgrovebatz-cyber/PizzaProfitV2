@@ -19,6 +19,8 @@ const postList = (posts) => html`<div class="posts">
   )}
 </div>`;
 
+const marketingNav = (on) => html`<nav class="subnav" aria-label="Marketing"><a href="/social" class="${on === 'social' && 'on'}">Coupon posts</a><a href="/events" class="${on === 'events' && 'on'}">Events and weather</a></nav>`;
+
 export function socialRoutes({ db, timeZone, writerClient }) {
   const r = express.Router();
   const canWrite = () => Boolean(writerClient) || writerAvailable();
@@ -67,7 +69,7 @@ export function socialRoutes({ db, timeZone, writerClient }) {
     const outlook = weekOutlook(db, stores, now);
     outlook.sort((a, b) => (b.below - a.below) || (a.vsAverage ?? 0) - (b.vsAverage ?? 0));
     const week = outlook[0]?.week;
-    const body = html`<h1>Coupon posts</h1>
+    const body = html`${marketingNav('social')}<h1>Coupon posts</h1>
       <p>When a store’s forecast for this week${week ? ` (${prettyRange('week', week).replace('Week of ', '')})` : ''} is below its average week,
         here are deals that keep a 30% margin and posts to go with them. Nothing is posted for you: copy a post and put it up yourself.</p>
       ${!canWrite() && html`<p class="note">These posts come from templates. Add an ANTHROPIC_API_KEY setting where the app is hosted to have Claude write fresh ones.</p>`}

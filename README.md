@@ -5,6 +5,13 @@ It starts with the five Iowa stores: 1712 Adel, 1717 Carroll, 1731 Norwalk, 1777
 
 ## What works today
 
+- **Look and layout**: a navy sidebar on a laptop and a bottom tab bar on a phone (Home, Stores, Forecast, Visits, More).
+  Light and dark mode follow the device setting. The Inter font is served by the app (`public/fonts`, OFL license).
+- **Home**: chips for what needs attention (cash alerts, visits due, events to approve, missing uploads, certificates),
+  one card per store (yesterday's sales vs forecast and the 4 bonus metrics as dots), then the metrics table.
+- **Store page** (`/stores/:id`): tiles vs goal and vs the same day last week, next week's forecast with event
+  adjustments and labor hours to schedule, open action items, visits, certificates and the latest GM note.
+- **Colors**: green meets the goal, amber misses it by 5% or less, red misses it by more. Arrows compare with the same day last week.
 - **Logins**: everyone logs in with an email or username and a password.
 - **Roles**: the Owner can do everything. A DM sees the stores assigned to them. A GM sees only their one store.
   All role limits live in `src/permissions.js`.
@@ -52,7 +59,8 @@ It starts with the five Iowa stores: 1712 Adel, 1717 Carroll, 1731 Norwalk, 1777
   section (36 items from the 2017 FDA Food Code as Iowa adopts it in IAC 481-31, tagged Priority, Priority Foundation
   or Core; see `src/forms/iowa.js`) and an unscored **DM focus** section. Anything scored short, any critical found and
   any food safety fail needs a note and a photo, and becomes an action item. The GM can mark an item fixed with a
-  photo; it closes only when the DM confirms it on the next visit. The report puts Priority food safety fails first
+  photo; it closes only when the DM confirms it on the next visit. On a phone the visit shows one section at a time,
+  with big answer buttons, a camera button on each item, and the running score and stars pinned at the top. The report puts Priority food safety fails first
   and opens in the DM's email app addressed to the store email, copied to the address set on the Visit form page.
   Private notes stay out of it. Each store is due a DM visit every 7 days; late stores show in red on Visits and
   on the Metrics page. GMs can run a **self OA** on their own store, kept apart from DM visits.
@@ -106,7 +114,8 @@ or higher; without it, data is lost on every deploy.
 
 ## How it's built
 
-- Node.js and Express, with pages rendered on the server (no build step).
+- Node.js and Express, with pages rendered on the server (no build step). Small scripts in `public/` add the
+  live visit score and the one-section-at-a-time phone view; pages still work without them.
 - SQLite through Node's built-in `node:sqlite`, so there are no native packages to compile.
 - Passwords are hashed with scrypt. Sessions are random tokens stored hashed, in an HttpOnly cookie.
   Every form carries a CSRF token, and repeated failed logins are locked out for 15 minutes.
