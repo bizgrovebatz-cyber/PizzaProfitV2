@@ -24,7 +24,14 @@ It starts with the five Iowa stores: 1712 Adel, 1717 Carroll, 1731 Norwalk, 1777
   Starts with the 2027 bonus goals: Food Variance within ±0.8 pts, Extremes under 7.5%, OTD under 16 min,
   and SPLH of $51 (1712), $52 (1717), $51 (1731), $52 (1777) and $49 (1785).
 
-Coming next: forecasting and local events, then store visits and coupon posts.
+- **Forecast**: sales forecast per store and for all stores, by day, week or period, up to six weeks ahead. Once a day
+  is over, actual sales show under the forecast with how far they landed from it. The forecast for a day uses the same
+  weekday over the 4 weeks before its week starts, blended with last year's same weekday grown by recent PCYA when that
+  day was uploaded. Stores marked *Recent weeks only* on the Stores page (Carroll) skip last year. See `src/forecast.js`.
+- **Events**: local events and competitor deals, one per store with its own percent. Only approved events change the
+  forecast. The owner can add events by hand, approve or dismiss them, and change each store's percent.
+
+Coming next: the Monday search for events and competitor deals, then store visits and coupon posts.
 
 ### How multi-day numbers are worked out
 
