@@ -103,7 +103,7 @@ tbody tr:last-child td, tbody tr:last-child th { border-bottom: 0; }
 .legend .near { color: var(--near); font-weight: 700; }
 .legend .bad { color: var(--bad); font-weight: 700; }
 details summary { cursor: pointer; color: var(--muted); margin: 16px 0 8px; }
-@media (max-width: 640px) { table:not(.metrics):not(.goals) th:nth-child(n+4), table:not(.metrics):not(.goals) td:nth-child(n+4) { display: none; } }
+@media (max-width: 640px) { table:not(.metrics):not(.goals):not(.due-table) th:nth-child(n+4), table:not(.metrics):not(.goals):not(.due-table) td:nth-child(n+4) { display: none; } }
 
 /* ----- Page header and chips */
 .page-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 18px; }
@@ -285,3 +285,21 @@ details.fix input { margin: 0; }
 .stepper .visit-sec > summary::-webkit-details-marker { display: none; }
 .stepper .step-nav { display: flex; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Starting a visit: pick the form */
+.start-visit { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.start-visit form { display: inline-flex; gap: 6px; align-items: center; margin: 0; }
+.start-visit select { width: auto; margin: 0; padding: 6px 8px; }
+.start-visit button, .start-visit .button { margin: 0; }
+.quick-pick { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; margin: 0 0 10px; }
+.quick-pick legend { font-weight: 600; padding: 0 4px; }
+label.check { display: flex; gap: 8px; align-items: baseline; font-weight: 400; margin: 4px 0; }
+label.check input { width: auto; margin: 0; }
+@media (max-width: 899px) {
+  .due-table thead { display: none; }
+  .due-table tr { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .due-table td { border: 0; padding: 0 12px; }
+  .due-table td:nth-child(2)::before { content: 'Last visit '; color: var(--muted); }
+  .due-table td:nth-child(3)::before { content: 'Due '; color: var(--muted); }
+  .due-table td.start-cell { grid-column: 1 / -1; padding-top: 8px; }
+}

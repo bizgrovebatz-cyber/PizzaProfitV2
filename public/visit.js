@@ -19,6 +19,9 @@
     let criticals = 0;
     let answered = 0;
     let total = 0;
+    let pass = 0;
+    let fail = 0;
+    let priorityFail = 0;
     for (const item of form.querySelectorAll('.item[data-section]')) {
       const section = item.dataset.section;
       const v = valueOf(item);
@@ -34,6 +37,11 @@
         total++;
         if (v !== '') answered++;
         failed = v === FAILS.iowa;
+        if (v === 'pass') pass++;
+        if (failed) {
+          fail++;
+          if (item.querySelector('.tag.lvl-P')) priorityFail++;
+        }
       } else if (section === 'critical') {
         if (v === 'found') criticals++;
         failed = v === FAILS.critical;
@@ -49,11 +57,27 @@
       el.textContent = got;
     }
     const score = Math.max(0, raw - CRITICAL * criticals);
-    const stars = starsFor(score);
-    const passed = score >= 70;
-    head.querySelector('[data-score]').textContent = score;
+    const type = head.dataset.type || 'full';
+    const pointsTotal = Number(head.dataset.total) || 0;
+    let big = score;
+    let right;
+    let passed;
+    if (type === 'quick') {
+      const pct = pointsTotal ? Math.round((score / pointsTotal) * 100) : 0;
+      passed = pct >= 70;
+      right = `${pct}%${passed ? '' : ' · under 70%'}`;
+    } else if (type === 'fse') {
+      big = pass;
+      passed = priorityFail === 0;
+      right = `${fail} failed${priorityFail ? ' · Priority' : ''}`;
+    } else {
+      const stars = starsFor(score);
+      passed = score >= 70;
+      right = `${stars} star${stars === 1 ? '' : 's'}${passed ? '' : ' · FAIL'}`;
+    }
+    head.querySelector('[data-score]').textContent = big;
     const starsEl = head.querySelector('[data-stars]');
-    starsEl.textContent = `${stars} star${stars === 1 ? '' : 's'}${passed ? '' : ' · FAIL'}`;
+    starsEl.textContent = right;
     starsEl.classList.toggle('fail', !passed);
     const summary = head.querySelector('[data-summary]');
     if (summary) summary.textContent = `${answered} of ${total} answered${criticals ? ` · ${criticals} critical (−${CRITICAL * criticals})` : ''}`;

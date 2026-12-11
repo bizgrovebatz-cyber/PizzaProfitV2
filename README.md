@@ -59,7 +59,11 @@ It starts with the five Iowa stores: 1712 Adel, 1717 Carroll, 1731 Norwalk, 1777
   section (36 items from the 2017 FDA Food Code as Iowa adopts it in IAC 481-31, tagged Priority, Priority Foundation
   or Core; see `src/forms/iowa.js`) and an unscored **DM focus** section. Anything scored short, any critical found and
   any food safety fail needs a note and a photo, and becomes an action item. The GM can mark an item fixed with a
-  photo; it closes only when the DM confirms it on the next visit. On a phone the visit shows one section at a time,
+  photo; it closes only when the DM confirms it on the next visit.
+  When starting a visit, pick the form: **Full OA** (everything, out of 100 with stars), **Quick visit** (every critical,
+  the key OA items the owner ticks on *Visits → Visit form*, and the 18 Iowa Priority food safety items, scored as a
+  percent), or **Food safety** (the 36 Iowa items only, shown as the share that passed; works before the OA form is added).
+  Every type saves to the visit history and counts as the store's visit. On a phone the visit shows one section at a time,
   with big answer buttons, a camera button on each item, and the running score and stars pinned at the top. The report puts Priority food safety fails first
   and opens in the DM's email app addressed to the store email, copied to the address set on the Visit form page.
   Private notes stay out of it. Each store is due a DM visit every 7 days; late stores show in red on Visits and
