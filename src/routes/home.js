@@ -1,7 +1,7 @@
 import express from 'express';
 import { storesFor, canSeeStore, can } from '../permissions.js';
 import { today, addDays, prettyDate, periodFor, weekFor, eachDay, toDate } from '../calendar.js';
-import { buildForecast, laborHours } from '../forecast.js';
+import { buildForecast, laborHours, totalLaborHours } from '../forecast.js';
 import { METRICS, METRIC, RANKED, buildTable, formatValue, goalLabel, missingUploads, ranksFor, goalsByStore } from '../metrics.js';
 import { dueList, actionItems, KIND, typeLabel, rowScore } from '../visits.js';
 import { cashAlerts, certAlerts, certificates, certStatus, CERT_KINDS } from '../alerts.js';
@@ -204,6 +204,13 @@ export function homeRoutes({ db, timeZone }) {
               <td class="num"><strong>${h === null ? '—' : h}</strong></td>
             </tr>`;
           })}</tbody>
+          <tfoot><tr>
+            <th scope="row">Week total</th>
+            <td class="num">${money(fc.days.reduce((t, d) => t + (d.base || 0), 0))}</td>
+            <td></td>
+            <td class="num">${money(fc.days.reduce((t, d) => t + (d.forecast || 0), 0))}</td>
+            <td class="num"><strong>${(() => { const t = totalLaborHours(fc.days.map((d) => d.forecast), splhGoal); return t === null ? '—' : `${t.toLocaleString('en-US')} hrs`; })()}</strong></td>
+          </tr></tfoot>
         </table></div>
         <p class="note">${can(req.user, 'events.approve') && html`<a href="/events">Review events</a> · `}<a href="/forecast?view=week&amp;date=${nextWeek.start}">Full forecast</a> · <a href="/social">Coupon posts</a></p>
       </section>
