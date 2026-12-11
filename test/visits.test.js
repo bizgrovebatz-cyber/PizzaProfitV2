@@ -2,7 +2,7 @@ import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseOaForm, formProblems, starsFor, scoreVisit } from '../src/forms/oa.js';
 import { IOWA_ITEMS } from '../src/forms/iowa.js';
-import { dueList } from '../src/visits.js';
+import { dueList, formFor, defaultQuickKeys } from '../src/visits.js';
 import { addDays, today } from '../src/calendar.js';
 import { startApp, Client, OWNER, tempPasswordFrom } from './helpers.js';
 
@@ -221,4 +221,61 @@ test('each store is due a DM visit 7 days after the last one', async () => {
   const home = await owner.get('/metrics');
   assert.match(home.text, /Store visits due: .*1717 Carroll \(never visited\)/);
   assert.equal(addDays('2026-12-09', 7), '2026-12-16');
+});
+
+test('a food safety visit works without the OA form and scores the share that passed', async () => {
+  const owner = new Client(ctx.base);
+  await owner.login(OWNER.login, OWNER.password);
+  const page = await owner.get('/visits');
+  assert.match(page.text, /<option value="fse"/);
+  assert.doesNotMatch(page.text, /<option value="full"/, 'full and quick wait for the OA form');
+  const res = await owner.post('/visits/new', { store: storeId('1712'), kind: 'dm', type: 'fse' });
+  const url = res.location;
+  const edit = await owner.get(url);
+  assert.match(edit.text, /Food safety check/);
+  assert.doesNotMatch(edit.text, /Critical operations elements/);
+  // 35 pass, 1 Core fail (with a note and photo), so 35 of 36 = 97%.
+  const core = IOWA_ITEMS.find((i) => i.level === 'C');
+  const done = await multipart(owner, url, { ...allIowa(), [`v_${core.key}`]: 'fail', [`n_${core.key}`]: 'Mop sink dirty', action: 'finish' }, { [`p_${core.key}`]: PHOTO });
+  assert.equal(done.status, 302, done.text);
+  const v = ctx.db.prepare('SELECT type, score, stars, status FROM visits WHERE id = ?').get(Number(url.split('/').pop()));
+  assert.deepEqual({ ...v }, { type: 'fse', score: 97, stars: null, status: 'done' });
+  const report = await owner.get(url);
+  assert.match(report.text, /97%/);
+  assert.match(report.text, /35 of 36 checked items passed/);
+  assert.match((await owner.get('/visits')).text, /Food safety check<\/td>[\s\S]*97% passed/);
+  // It counts as the store's visit.
+  assert.equal(dueList(ctx.db, [{ id: storeId('1712') }], today()).find(Boolean).lastDate, today());
+});
+
+test('a quick visit scores the key items as a percent, and the owner can pick its items', async () => {
+  const owner = await ownerWithForm();
+  const form = formFor(ctx.db, 'quick');
+  assert.deepEqual(defaultQuickKeys(parseOaForm(FORM)), ['s1i1', 's1i2', 's2i2']);
+  assert.equal(form.oa.total, 13);
+  assert.equal(form.oa.criticals.length, 2);
+  assert.equal(form.oa.focus.length, 0);
+  assert.ok(form.iowa.flatMap((s) => s.items).every((i) => i.level === 'P'));
+
+  const res = await owner.post('/visits/new', { store: storeId('1712'), kind: 'dm', type: 'quick' });
+  const url = res.location;
+  const edit = await owner.get(url);
+  assert.match(edit.text, /Quick DM visit/);
+  assert.match(edit.text, /Priority items only/);
+  assert.doesNotMatch(edit.text, /Dough ready/);
+  const priority = Object.fromEntries(IOWA_ITEMS.filter((i) => i.level === 'P').map((i) => [`v_${i.key}`, 'pass']));
+  const done = await multipart(owner, url, { v_s1i1: 4, v_s1i2: 4, v_s2i2: 5, ...priority, action: 'finish' });
+  assert.equal(done.status, 302, done.text);
+  const v = ctx.db.prepare('SELECT type, score, stars FROM visits WHERE id = ?').get(Number(url.split('/').pop()));
+  assert.deepEqual({ ...v }, { type: 'quick', score: 100, stars: null });
+  assert.match((await owner.get(url)).text, /13 of 13 pts/);
+
+  // A full OA can still start for the same store, and the owner can change the quick items.
+  const full = await owner.post('/visits/new', { store: storeId('1712'), kind: 'dm', type: 'full' });
+  assert.notEqual(full.location, url);
+  assert.match((await owner.get('/visits/form')).text, /Quick visit items/);
+  await owner.post('/visits/quick', { item: ['s1i3', 's2i1'] });
+  assert.equal(formFor(ctx.db, 'quick').oa.total, 7);
+  await owner.post('/visits/quick', { reset: '1' });
+  assert.equal(formFor(ctx.db, 'quick').oa.total, 13);
 });

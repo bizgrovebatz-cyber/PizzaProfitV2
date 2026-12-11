@@ -18,6 +18,98 @@ export function currentOaForm(db) {
 export const visitForm = (visit) => JSON.parse(visit.form);
 export const KIND = { dm: 'DM visit', self: 'Self OA' };
 
+// Which form a visit uses: the full OA, a short visit on key items, or the Iowa food safety
+// checklist on its own. Every type saves to the visit history and counts as a visit.
+export const TYPES = { full: 'Full OA', quick: 'Quick visit', fse: 'Food safety' };
+export const TYPE_NOTES = {
+  full: 'Every OA item, Iowa food safety and DM focus. Scored out of 100 with stars.',
+  quick: 'Criticals, the key OA items, and the Iowa Priority food safety items. Scored as a percent.',
+  fse: 'The 36 Iowa food safety items only. Shows the share that passed.',
+};
+export const visitType = (visit) => (TYPES[visit.type] ? visit.type : 'full');
+export function typeLabel(visit) {
+  const t = visitType(visit);
+  if (t === 'full') return KIND[visit.kind];
+  if (t === 'quick') return visit.kind === 'self' ? 'Quick self OA' : 'Quick DM visit';
+  return visit.kind === 'self' ? 'Food safety (self)' : 'Food safety check';
+}
+
+// The quick visit's OA items, picked by the owner on the Visit form page. Until then, these
+// key areas: test pizzas, dough, dating and expired product, temperatures, pests, sinks,
+// hygiene and uniform, the customer area, and cash handling.
+const QUICK_DEFAULT_WORDS = [
+  'pizza #1', 'pizza #2', 'dough in-use', 'dating', 'expired', 'temperature', 'end bake', 'pest',
+  'sinks', 'hygiene', 'uniform', 'customer area', 'cash',
+];
+export function defaultQuickKeys(oa) {
+  return oa.sections.flatMap((s) => s.items).filter((i) => QUICK_DEFAULT_WORDS.some((w) => i.label.toLowerCase().includes(w))).map((i) => i.key);
+}
+export function quickKeys(db, oa) {
+  const saved = getSetting(db, 'quick_items');
+  const all = new Set(oa.sections.flatMap((s) => s.items).map((i) => i.key));
+  if (saved) {
+    const keys = JSON.parse(saved).filter((k) => all.has(k));
+    if (keys.length) return keys;
+  }
+  return defaultQuickKeys(oa);
+}
+
+const EMPTY_OA = { sections: [], criticals: [], focus: [], total: 0 };
+export function formFor(db, type) {
+  if (type === 'fse') return { oa: EMPTY_OA, iowa: IOWA_SECTIONS };
+  const oa = currentOaForm(db);
+  if (!oa) return null;
+  if (type === 'full') return { oa, iowa: IOWA_SECTIONS };
+  const keep = new Set(quickKeys(db, oa));
+  const sections = oa.sections
+    .map((s) => {
+      const items = s.items.filter((i) => keep.has(i.key));
+      return { ...s, items, points: items.reduce((t, i) => t + i.max, 0) };
+    })
+    .filter((s) => s.items.length);
+  const iowa = IOWA_SECTIONS.map((s) => ({ ...s, items: s.items.filter((i) => i.level === 'P') })).filter((s) => s.items.length);
+  return { oa: { sections, criticals: oa.criticals, focus: [], total: sections.reduce((t, s) => t + s.points, 0) }, iowa };
+}
+
+// The score for any visit type. stored is what goes in the visits table:
+// full keeps OA points and stars; quick keeps a percent of its points; food safety keeps the
+// percent of checked items (not N/A) that passed.
+export function visitScore(form, answers, type) {
+  const s = scoreVisit(form.oa, answers);
+  const iowaItems = form.iowa.flatMap((g) => g.items);
+  const val = (i) => answers.get(i.key)?.value;
+  const iowa = {
+    pass: iowaItems.filter((i) => val(i) === 'pass').length,
+    fail: iowaItems.filter((i) => val(i) === 'fail').length,
+    priorityFail: iowaItems.filter((i) => val(i) === 'fail' && i.level === 'P').length,
+  };
+  if (type === 'quick') {
+    const pct = s.total ? Math.round((s.score / s.total) * 100) : 0;
+    return { ...s, type, iowa, pct, stars: null, passed: pct >= 70, stored: { score: pct, stars: null } };
+  }
+  if (type === 'fse') {
+    const checked = iowa.pass + iowa.fail;
+    const pct = checked ? Math.round((iowa.pass / checked) * 100) : 100;
+    return { ...s, type, iowa, pct, stars: null, passed: iowa.priorityFail === 0, stored: { score: pct, stars: null } };
+  }
+  return { ...s, type: 'full', iowa, pct: s.score, stored: { score: s.score, stars: s.stars } };
+}
+
+export function scoreLine(s) {
+  if (s.type === 'quick') return `Quick visit score: ${s.score} of ${s.total} points (${s.pct}%)${s.passed ? '' : ', below 70%'}`;
+  if (s.type === 'fse') return `Food safety: ${s.iowa.pass} of ${s.iowa.pass + s.iowa.fail} checked items passed (${s.pct}%)${s.iowa.priorityFail ? `, ${s.iowa.priorityFail} Priority fail${s.iowa.priorityFail === 1 ? '' : 's'}` : ''}`;
+  return `OA score: ${s.score} of ${s.total}, ${s.stars} star${s.stars === 1 ? '' : 's'}${s.passed ? '' : ' (FAIL)'}`;
+}
+
+// A done visit's score as one short label, from its row in the visits table.
+export function rowScore(v) {
+  if (v.score === null || v.score === undefined) return '';
+  const t = visitType(v);
+  if (t === 'quick') return `${v.score}%`;
+  if (t === 'fse') return `${v.score}% passed`;
+  return `${v.score} pts, ${v.stars} star${v.stars === 1 ? '' : 's'}`;
+}
+
 // When each store was last visited by a DM and when the next visit is due.
 export function dueList(db, stores, todayDate) {
   const last = db.prepare("SELECT MAX(visit_date) AS d FROM visits WHERE store_id = ? AND kind = 'dm' AND status = 'done'");
@@ -40,13 +132,13 @@ export function actionItems(db, storeId, { includeClosed = false } = {}) {
     .all(storeId);
 }
 
-export function createVisit(db, { store, user, kind, date }) {
-  const oa = currentOaForm(db);
-  if (!oa) throw new Error('No OA form yet.');
-  const form = { oa, iowa: IOWA_SECTIONS };
+export function createVisit(db, { store, user, kind, date, type = 'full' }) {
+  if (!TYPES[type]) throw new Error('Unknown visit type.');
+  const form = formFor(db, type);
+  if (!form) throw new Error('No OA form yet.');
   const res = db
-    .prepare('INSERT INTO visits (store_id, user_id, kind, visit_date, form) VALUES (?, ?, ?, ?, ?)')
-    .run(store.id, user.id, kind, date, JSON.stringify(form));
+    .prepare('INSERT INTO visits (store_id, user_id, kind, type, visit_date, form) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(store.id, user.id, kind, type, date, JSON.stringify(form));
   return Number(res.lastInsertRowid);
 }
 
@@ -156,11 +248,11 @@ export function finishProblems(visit, answers, photos, followups = []) {
 export function finishVisit(db, visit, followups = []) {
   const form = visitForm(visit);
   const answers = answersFor(db, visit.id);
-  const s = scoreVisit(form.oa, answers);
+  const s = visitScore(form, answers, visitType(visit));
   transaction(db, () => {
     db.prepare("UPDATE visits SET status = 'done', score = ?, stars = ?, criticals = ?, finished_at = datetime('now') WHERE id = ?").run(
-      s.score,
-      s.stars,
+      s.stored.score,
+      s.stored.stars,
       s.criticals.length,
       visit.id,
     );
@@ -183,19 +275,19 @@ export function finishVisit(db, visit, followups = []) {
 export function visitReport(db, visit, store, author) {
   const form = visitForm(visit);
   const answers = answersFor(db, visit.id);
-  const s = scoreVisit(form.oa, answers);
+  const s = visitScore(form, answers, visitType(visit));
   const problems = problemItems(form, answers);
   const priorityFails = problems.filter((p) => p.section === 'iowa' && p.level === 'P');
   const lines = [];
   const add = (...l) => lines.push(...l);
-  add(`${KIND[visit.kind]}: store ${store.number} ${store.town}, ${prettyDate(visit.visit_date)}`);
+  add(`${typeLabel(visit)}: store ${store.number} ${store.town}, ${prettyDate(visit.visit_date)}`);
   add(`Visited by ${author || 'DM'}${visit.manager ? `; manager in charge: ${visit.manager}` : ''}`, '');
   if (priorityFails.length) {
     add('PRIORITY FOOD SAFETY ISSUES (Iowa Food Code), fix right away:');
     for (const p of priorityFails) add(`- ${p.title.replace(/^Iowa food safety \(Priority\): /, '')}${p.note ? ` (${p.note})` : ''}`);
     add('');
   }
-  add(`OA score: ${s.score} of ${s.total}, ${s.stars} star${s.stars === 1 ? '' : 's'}${s.passed ? '' : ' (FAIL)'}`);
+  add(scoreLine(s));
   for (const sec of s.sections) add(`- ${sec.title}: ${sec.got} of ${sec.points}`);
   if (s.criticals.length) add(`- Criticals found: ${s.criticals.length} (−${CRITICAL_POINTS * s.criticals.length})`);
   add('');
@@ -225,7 +317,8 @@ export function visitReport(db, visit, store, author) {
   }
   if (visit.notes_store) add('Notes:', visit.notes_store, '');
   if (!problems.length) add('No items to fix. Great visit.', '');
-  const subject = `Store ${store.number} ${store.town} visit ${visit.visit_date}: ${s.score}/${s.total}, ${s.stars} stars`;
+  const short = s.type === 'full' ? `${s.score}/${s.total}, ${s.stars} stars` : s.type === 'quick' ? `quick visit ${s.pct}%` : `food safety ${s.pct}% passed`;
+  const subject = `Store ${store.number} ${store.town} visit ${visit.visit_date}: ${short}`;
   return { subject, text: lines.join('\n').trim(), score: s, priorityFails, problems };
 }
 

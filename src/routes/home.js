@@ -3,7 +3,7 @@ import { storesFor, canSeeStore, can } from '../permissions.js';
 import { today, addDays, prettyDate, periodFor, weekFor, eachDay, toDate } from '../calendar.js';
 import { buildForecast, laborHours } from '../forecast.js';
 import { METRICS, METRIC, RANKED, buildTable, formatValue, goalLabel, missingUploads, ranksFor, goalsByStore } from '../metrics.js';
-import { dueList, actionItems, KIND } from '../visits.js';
+import { dueList, actionItems, KIND, typeLabel, rowScore } from '../visits.js';
 import { cashAlerts, certAlerts, certificates, certStatus, CERT_KINDS } from '../alerts.js';
 import { metricsTable } from './metrics.js';
 import { html, layout } from '../views.js';
@@ -217,8 +217,8 @@ export function homeRoutes({ db, timeZone }) {
         </section>
         <section class="card" aria-label="Visits, certificates and notes">
           <h2 style="margin-top:0">Visits, certificates, notes</h2>
-          <p>${lastVisit ? html`Last visit ${prettyDate(lastVisit.visit_date)} · <a href="/visits/${lastVisit.id}"><strong>${lastVisit.score} pts, ${lastVisit.stars} stars</strong></a>` : 'No DM visit yet'}${due?.due ? ` · next due ${prettyDate(due.due)}` : ''}</p>
-          ${lastSelf && html`<p>Last ${KIND.self} ${prettyDate(lastSelf.visit_date)} · ${lastSelf.score} pts</p>`}
+          <p>${lastVisit ? html`Last visit ${prettyDate(lastVisit.visit_date)} · <a href="/visits/${lastVisit.id}"><strong>${typeLabel(lastVisit)}, ${rowScore(lastVisit)}</strong></a>` : 'No DM visit yet'}${due?.due ? ` · next due ${prettyDate(due.due)}` : ''}</p>
+          ${lastSelf && html`<p>Last ${typeLabel(lastSelf)} ${prettyDate(lastSelf.visit_date)} · ${rowScore(lastSelf)}</p>`}
           ${certs.map((c) => html`<p class="${c.state === 'expired' ? 'bad-text' : ''}" style="${c.state === 'soon' ? 'color:var(--near)' : ''}">${CERT_KINDS[c.kind]}${c.holder ? ` (${c.holder})` : ''} ${c.state === 'expired' ? 'expired' : 'expires'} ${prettyDate(c.expires_on)}${c.state === 'soon' ? ` · ${c.daysLeft} days` : ''}</p>`)}
           ${!certs.length && html`<p class="muted">No certificates on file. <a href="/certs">Add them</a></p>`}
           ${note && html`<p class="muted">Private GM note, ${note.created_at.slice(0, 10)}: ${note.body.length > 140 ? `${note.body.slice(0, 140)}…` : note.body} <a href="/notes?store=${store.id}">All notes</a></p>`}

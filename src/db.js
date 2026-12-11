@@ -117,6 +117,7 @@ CREATE TABLE IF NOT EXISTS visits (
   store_id INTEGER NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
   user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
   kind TEXT NOT NULL CHECK (kind IN ('dm', 'self')),
+  type TEXT NOT NULL DEFAULT 'full' CHECK (type IN ('full', 'quick', 'fse')),
   status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'done')),
   visit_date TEXT NOT NULL,
   manager TEXT NOT NULL DEFAULT '',
@@ -244,6 +245,10 @@ function migrate(db) {
   }
   if (!hasColumn(db, 'stores', 'email')) {
     db.exec("ALTER TABLE stores ADD COLUMN email TEXT NOT NULL DEFAULT ''");
+  }
+  if (!hasColumn(db, 'visits', 'type')) {
+    // full OA, quick visit, or food safety only. Visits before this were all full OAs.
+    db.exec("ALTER TABLE visits ADD COLUMN type TEXT NOT NULL DEFAULT 'full' CHECK (type IN ('full', 'quick', 'fse'))");
   }
   if (!hasColumn(db, 'stores', 'lat')) {
     db.exec('ALTER TABLE stores ADD COLUMN lat REAL');

@@ -2,11 +2,11 @@ import express from 'express';
 import multer from 'multer';
 import { storesFor, canSeeStore, can } from '../permissions.js';
 import { today, addDays, prettyDate, periodFor } from '../calendar.js';
-import { parseOaForm, formProblems, choicesFor, scoreVisit, CRITICAL_POINTS } from '../forms/oa.js';
-import { LEVELS } from '../forms/iowa.js';
+import { parseOaForm, formProblems, choicesFor, CRITICAL_POINTS } from '../forms/oa.js';
+import { LEVELS, IOWA_ITEMS } from '../forms/iowa.js';
 import { buildTable, formatValue, goalLabel, METRIC, RANKED } from '../metrics.js';
 import {
-  KIND, dueList, actionItems, createVisit, answersFor, photosFor, saveAnswers, finishProblems, finishVisit,
+  KIND, TYPES, TYPE_NOTES, typeLabel, visitType, visitScore, rowScore, quickKeys, defaultQuickKeys, dueList, actionItems, createVisit, answersFor, photosFor, saveAnswers, finishProblems, finishVisit,
   visitReport, visitForm, currentOaForm, getSetting, setSetting, VISIT_EVERY_DAYS,
 } from '../visits.js';
 import { html, layout, csrfField, raw } from '../views.js';
@@ -78,17 +78,20 @@ export function visitsRoutes({ db, timeZone }) {
           )
           .all(...ids)
       : [];
-    const draftFor = (storeId, kind) => drafts.find((d) => d.store_id === storeId && d.kind === kind);
+    // Pick the form when starting: full OA, quick visit or food safety. Drafts show as Continue links.
     const startButton = (store, kind) => {
-      const d = draftFor(store.id, kind);
-      if (d) return html`<a class="button secondary small" href="/visits/${d.id}">Continue</a>`;
-      return form
-        ? html`<form method="post" action="/visits/new" class="inline">${csrfField(req)}<input type="hidden" name="store" value="${store.id}"><input type="hidden" name="kind" value="${kind}"><button class="small">${kind === 'dm' ? 'Start visit' : 'Start self OA'}</button></form>`
-        : '';
+      const mine = drafts.filter((d) => d.store_id === store.id && d.kind === kind);
+      const types = Object.keys(TYPES).filter((t) => form || t === 'fse');
+      return html`<div class="start-visit">
+        ${mine.map((d) => html`<a class="button secondary small" href="/visits/${d.id}">Continue ${TYPES[visitType(d)].toLowerCase()}</a>`)}
+        <form method="post" action="/visits/new" class="inline">${csrfField(req)}<input type="hidden" name="store" value="${store.id}"><input type="hidden" name="kind" value="${kind}">
+          <select name="type" aria-label="Form">${types.map((t) => html`<option value="${t}" title="${TYPE_NOTES[t]}">${t === 'full' && kind === 'self' ? 'Self OA' : TYPES[t]}</option>`)}</select>
+          <button class="small">Start</button></form>
+      </div>`;
     };
 
     const due = dueList(db, stores, now);
-    const dueTable = html`<table>
+    const dueTable = html`<table class="due-table">
       <thead><tr><th>Store</th><th>Last DM visit</th><th>Next due</th><th>Open items</th><th></th></tr></thead>
       <tbody>${due.map(
         (d) => html`<tr>
@@ -97,8 +100,8 @@ export function visitsRoutes({ db, timeZone }) {
           <td class="${d.state === 'overdue' ? 'bad' : d.state === 'due' ? 'warn-cell' : ''}">${d.due
             ? d.state === 'overdue' ? `${prettyDate(d.due)} (${-d.daysLeft} day${d.daysLeft === -1 ? '' : 's'} late)` : d.state === 'due' ? 'Today' : prettyDate(d.due)
             : 'Now'}</td>
-          <td class="num">${d.openItems || ''}</td>
-          <td>${dm ? startButton(d.store, 'dm') : can(req.user, 'audits.self') && startButton(d.store, 'self')}</td>
+          <td class="num">${d.openItems ? html`${d.openItems}<span class="sr"> open items</span>` : ''}</td>
+          <td class="start-cell">${dm ? startButton(d.store, 'dm') : can(req.user, 'audits.self') && startButton(d.store, 'self')}</td>
         </tr>`,
       )}</tbody>
     </table>`;
@@ -121,10 +124,11 @@ export function visitsRoutes({ db, timeZone }) {
     const body = html`<h1>Store visits</h1>
       ${!form &&
       (can(req.user, 'audits.manageForm')
-        ? html`<p class="flash warn">Add the OA form before the first visit: <a href="/visits/form">Visit form</a>.</p>`
-        : html`<p class="flash warn">The owner hasn’t added the OA form yet, so visits can’t start.</p>`)}
+        ? html`<p class="flash warn">Add the OA form to start full and quick visits: <a href="/visits/form">Visit form</a>. Food safety visits work now.</p>`
+        : html`<p class="flash warn">The owner hasn’t added the OA form yet, so only food safety visits can start.</p>`)}
       ${can(req.user, 'audits.manageForm') && form && html`<p class="note"><a href="/visits/form">Visit form and report settings</a></p>`}
       <p>Each store is due a DM visit every ${VISIT_EVERY_DAYS} days. Late visits show in red.</p>
+      <p class="note">${Object.keys(TYPES).map((t) => html`<strong>${TYPES[t]}</strong>: ${TYPE_NOTES[t]} `)}Every type saves to the visit history and counts as the store’s visit.</p>
       ${dueTable}
       <h2>Open action items</h2>
       ${items.length ? html`<ul class="actions">${items.map(itemRow)}</ul>` : html`<p class="muted">None open.</p>`}
@@ -135,9 +139,9 @@ export function visitsRoutes({ db, timeZone }) {
             (v) => html`<tr>
               <td><a href="/visits/${v.id}">${prettyDate(v.visit_date)}</a></td>
               <td>${v.number} <span class="muted">${v.town}</span></td>
-              <td>${KIND[v.kind]}</td><td>${v.by_name}</td>
-              <td class="num ${v.score < 70 ? 'bad' : ''}">${v.score}</td>
-              <td title="${v.stars} stars">${STAR(v.stars)}</td>
+              <td>${typeLabel(v)}</td><td>${v.by_name}</td>
+              <td class="num ${v.score < 70 ? 'bad' : ''}">${rowScore(v).replace(/, \d stars?$/, '')}</td>
+              <td>${v.stars !== null && html`<span title="${v.stars} stars">${STAR(v.stars)}</span>`}</td>
             </tr>`,
           )}</tbody></table>`
         : html`<p class="muted">No visits yet.</p>`}
@@ -151,14 +155,31 @@ export function visitsRoutes({ db, timeZone }) {
     const kind = req.body.kind === 'self' ? 'self' : 'dm';
     const allowed = kind === 'dm' ? isDmUser(req.user) : can(req.user, 'audits.self');
     if (!store || !allowed || !canSeeStore(db, req.user, store.id)) return res.status(403).send('Not allowed.');
-    const existing = db.prepare("SELECT id FROM visits WHERE store_id = ? AND user_id = ? AND kind = ? AND status = 'draft'").get(store.id, req.user.id, kind);
+    const type = TYPES[req.body.type] ? req.body.type : 'full';
+    const existing = db.prepare("SELECT id FROM visits WHERE store_id = ? AND user_id = ? AND kind = ? AND type = ? AND status = 'draft'").get(store.id, req.user.id, kind, type);
     if (existing) return res.redirect(`/visits/${existing.id}`);
-    if (!currentOaForm(db)) return res.redirect('/visits');
-    const id = createVisit(db, { store, user: req.user, kind, date: today(timeZone) });
+    if (type !== 'fse' && !currentOaForm(db)) return res.redirect('/visits');
+    const id = createVisit(db, { store, user: req.user, kind, type, date: today(timeZone) });
     res.redirect(`/visits/${id}`);
   });
 
   // ----- The owner's form page
+  const quickCard = (req, form) => {
+    const picked = new Set(quickKeys(db, form));
+    const points = form.sections.flatMap((s) => s.items).filter((i) => picked.has(i.key)).reduce((t, i) => t + i.max, 0);
+    return html`<form method="post" action="/visits/quick" class="card">
+      ${csrfField(req)}
+      <h2 style="margin-top:0">Quick visit items</h2>
+      <p class="note">A quick visit scores the items ticked here (now ${picked.size} items, ${points} points) plus every critical and the
+        ${IOWA_ITEMS.filter((i) => i.level === 'P').length} Iowa Priority food safety items. It shows as a percent. Saving the OA form again can change the item list, so check this after.</p>
+      ${form.sections.map((s) => html`<fieldset class="quick-pick"><legend>${s.title}</legend>
+        ${s.items.map((i) => html`<label class="check"><input type="checkbox" name="item" value="${i.key}" ${picked.has(i.key) && 'checked'}> ${i.label} <span class="note">${i.max} pt${i.max === 1 ? '' : 's'}</span></label>`)}
+      </fieldset>`)}
+      <button class="secondary">Save quick visit items</button>
+      <button class="link" name="reset" value="1">Go back to the suggested items</button>
+    </form>`;
+  };
+
   const formPage = (req, { flash, text } = {}) => {
     const md = text ?? getSetting(db, 'oa_form') ?? '';
     const form = md ? parseOaForm(md) : null;
@@ -179,6 +200,7 @@ export function visitsRoutes({ db, timeZone }) {
           <input type="file" id="oafile" name="oafile" accept=".md,.txt,text/plain,text/markdown">
           <button>Save form</button>
         </form>
+        ${form && text === undefined && quickCard(req, form)}
         <form method="post" action="/visits/settings" class="card">
           ${csrfField(req)}
           <h2 style="margin-top:0">Visit reports</h2>
@@ -202,6 +224,17 @@ export function visitsRoutes({ db, timeZone }) {
     const problems = formProblems(parseOaForm(text));
     if (problems.length) return res.status(400).send(formPage(req, { text, flash: { type: 'error', text: problems.join(' ') } }));
     setSetting(db, 'oa_form', text);
+    res.redirect('/visits/form?msg=saved');
+  });
+
+  r.post('/quick', (req, res) => {
+    if (!can(req.user, 'audits.manageForm')) return res.status(403).send('Not allowed.');
+    const form = currentOaForm(db);
+    if (!form) return res.redirect('/visits/form');
+    const all = new Set(form.sections.flatMap((s) => s.items).map((i) => i.key));
+    const keys = req.body.reset ? defaultQuickKeys(form) : [].concat(req.body.item || []).filter((k) => all.has(k));
+    if (!keys.length) return res.status(400).send(formPage(req, { flash: { type: 'error', text: 'Tick at least one item for the quick visit.' } }));
+    setSetting(db, 'quick_items', JSON.stringify(keys));
     res.redirect('/visits/form?msg=saved');
   });
 
@@ -262,7 +295,11 @@ export function visitsRoutes({ db, timeZone }) {
     const photos = photosFor(db, visit.id);
     const followups = visit.kind === 'dm' ? actionItems(db, visit.store_id).filter((a) => a.visit_id !== visit.id) : [];
     const a = (k) => answers.get(k) || { value: '', note: '' };
-    const s = scoreVisit(form.oa, answers);
+    const type = visitType(visit);
+    const s = visitScore(form, answers, type);
+    const rightText = type === 'full'
+      ? `${s.stars} star${s.stars === 1 ? '' : 's'}${s.passed ? '' : ' · FAIL'}`
+      : type === 'quick' ? `${s.pct}%${s.passed ? '' : ' · under 70%'}` : `${s.iowa.fail} failed${s.iowa.priorityFail ? ' · Priority' : ''}`;
 
     const CAMERA = raw('<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h3l2-3h6l2 3h3v13H4z"/><circle cx="12" cy="13" r="4"/></svg>');
     const camera = (key) => html`<label class="camera ${(photos.get(key) || []).length && 'has'}" title="Add a photo">${CAMERA}<span class="sr">Photo</span>
@@ -301,9 +338,9 @@ export function visitsRoutes({ db, timeZone }) {
     const answeredCount = [...form.oa.sections.flatMap((x) => x.items), ...form.iowa.flatMap((g) => g.items)].filter((i) => a(i.key).value !== '').length;
     const itemCount = form.oa.sections.reduce((t, x) => t + x.items.length, 0) + form.iowa.reduce((t, g) => t + g.items.length, 0);
 
-    const body = html`<div class="visit-head" data-total="${s.total}" data-critical="${CRITICAL_POINTS}">
-        <div class="row"><a href="/visits" style="color:var(--navy-muted);text-decoration:none">‹ ${store.number} ${store.town}</a><span class="where" data-where>${KIND[visit.kind]}</span></div>
-        <div class="row"><span class="pts"><span data-score>${s.score}</span> pts</span><span class="stars ${!s.passed && 'fail'}" data-stars>${s.stars} star${s.stars === 1 ? '' : 's'}${s.passed ? '' : ' · FAIL'}</span></div>
+    const body = html`<div class="visit-head" data-type="${type}" data-total="${s.total}" data-critical="${CRITICAL_POINTS}">
+        <div class="row"><a href="/visits" style="color:var(--navy-muted);text-decoration:none">‹ ${store.number} ${store.town}</a><span class="where" data-where>${typeLabel(visit)}</span></div>
+        <div class="row"><span class="pts"><span data-score>${type === 'fse' ? s.iowa.pass : s.score}</span> ${type === 'fse' ? 'passed' : type === 'quick' ? `of ${s.total} pts` : 'pts'}</span><span class="stars ${!s.passed && 'fail'}" data-stars>${rightText}</span></div>
         <div class="bar"><div data-progress style="width:${itemCount ? Math.round((answeredCount / itemCount) * 100) : 0}%"></div></div>
         <div class="where" data-summary>${answeredCount} of ${itemCount} answered${s.criticals.length ? ` · ${s.criticals.length} critical (−${CRITICAL_POINTS * s.criticals.length})` : ''}</div>
       </div>
@@ -325,12 +362,12 @@ export function visitsRoutes({ db, timeZone }) {
             <div class="extras"><input type="text" name="n_fu${f.id}" value="${a(`fu${f.id}`).note}" placeholder="Note" maxlength="2000" aria-label="Note"></div>
           </div>`,
         ))}
-        ${section('Critical operations elements', `−${CRITICAL_POINTS} each`, form.oa.criticals.map((c) =>
+        ${form.oa.criticals.length > 0 && section('Critical operations elements', `−${CRITICAL_POINTS} each`, form.oa.criticals.map((c) =>
           item('critical', c.key, html`<span class="note">${c.group}</span> ${c.label}`, html`<div class="answers">
             <input type="checkbox" id="r_${c.key}" name="v_${c.key}" value="found" ${a(c.key).value === 'found' && 'checked'}><label for="r_${c.key}" class="no">Found</label>${camera(c.key)}</div>`),
         ))}
         ${form.oa.sections.map(oaSection)}
-        ${section('Iowa food safety', 'Not scored · 2017 FDA Food Code as adopted by Iowa (IAC 481-31)', form.iowa.map(
+        ${section('Iowa food safety', `${type === 'quick' ? 'Priority items only · ' : ''}${type === 'fse' ? '' : 'Not scored · '}2017 FDA Food Code as adopted by Iowa (IAC 481-31)`, form.iowa.map(
           (g) => html`<h4>${g.title}</h4>${g.items.map((i) =>
             item('iowa', i.key, html`<span class="tag lvl-${i.level}" title="${LEVELS[i.level]}">${i.level}</span> ${i.label}`, answerButtons(i.key, [['pass', 'Pass', 'yes'], ['fail', 'Fail', 'no'], ['na', 'N/A', '']])),
           )}`,
@@ -353,7 +390,7 @@ export function visitsRoutes({ db, timeZone }) {
       <form method="post" action="/visits/${visit.id}/delete" class="inline">${csrfField(req)}<button class="link">Delete this draft</button></form>
       <script src="${asset('/photos.js')}"></script>
       <script src="${asset('/visit.js')}"></script>`;
-    return layout(req, { title: `${KIND[visit.kind]} ${store.number}`, body, flash });
+    return layout(req, { title: `${typeLabel(visit)} ${store.number}`, body, flash });
   }
 
   function reportPage(req, visit) {
@@ -364,12 +401,14 @@ export function visitsRoutes({ db, timeZone }) {
     const to = store.email || '';
     const cc = getSetting(db, 'report_cc') || '';
     const mailto = `mailto:${encodeURIComponent(to)}?${[cc && `cc=${encodeURIComponent(cc)}`, `subject=${encodeURIComponent(rep.subject)}`, `body=${encodeURIComponent(rep.text)}`].filter(Boolean).join('&')}`;
-    const lastSelf = visit.kind === 'dm' && db.prepare("SELECT score, stars, visit_date FROM visits WHERE store_id = ? AND kind = 'self' AND status = 'done' AND visit_date <= ? ORDER BY visit_date DESC LIMIT 1").get(visit.store_id, visit.visit_date);
-    const body = html`<h1>${KIND[visit.kind]}: ${store.number} ${store.town}, ${prettyDate(visit.visit_date)}</h1>
+    const lastSelf = visit.kind === 'dm' && visitType(visit) === 'full' && db.prepare("SELECT score, stars, visit_date FROM visits WHERE store_id = ? AND kind = 'self' AND type = 'full' AND status = 'done' AND visit_date <= ? ORDER BY visit_date DESC LIMIT 1").get(visit.store_id, visit.visit_date);
+    const body = html`<h1>${typeLabel(visit)}: ${store.number} ${store.town}, ${prettyDate(visit.visit_date)}</h1>
       ${rep.priorityFails.length > 0 &&
       html`<div class="flash error"><strong>Priority food safety issues</strong><ul>${rep.priorityFails.map((p) => html`<li>${p.title.replace(/^Iowa food safety \(Priority\): /, '')}${p.note ? ` (${p.note})` : ''}</li>`)}</ul></div>`}
       <div class="card">
-        <div class="big-score ${rep.score.passed ? '' : 'bad-text'}">${rep.score.score} <span class="note">of ${rep.score.total}</span> ${STAR(rep.score.stars)}${rep.score.passed ? '' : ' FAIL'}</div>
+        ${rep.score.type === 'full'
+          ? html`<div class="big-score ${rep.score.passed ? '' : 'bad-text'}">${rep.score.score} <span class="note">of ${rep.score.total}</span> ${STAR(rep.score.stars)}${rep.score.passed ? '' : ' FAIL'}</div>`
+          : html`<div class="big-score ${rep.score.passed ? '' : 'bad-text'}">${rep.score.pct}% <span class="note">${rep.score.type === 'quick' ? `${rep.score.score} of ${rep.score.total} pts` : `${rep.score.iowa.pass} of ${rep.score.iowa.pass + rep.score.iowa.fail} checked items passed`}</span></div>`}
         <p class="note">By ${author}${visit.manager ? ` · manager in charge ${visit.manager}` : ''}${lastSelf ? ` · the store’s last self OA (${prettyDate(lastSelf.visit_date)}) scored ${lastSelf.score}` : ''}</p>
         <ul>${rep.score.sections.map((sec) => html`<li>${sec.title}: ${sec.got} of ${sec.points}</li>`)}
           ${rep.score.criticals.length > 0 && html`<li class="bad-text">Criticals: ${rep.score.criticals.length} (−${CRITICAL_POINTS * rep.score.criticals.length})</li>`}</ul>
