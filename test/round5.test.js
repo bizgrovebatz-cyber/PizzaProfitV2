@@ -73,9 +73,17 @@ test('labor hours are forecast sales divided by the SPLH goal, to the half hour'
   const o = await owner();
   const page = await o.get(`/forecast?view=week&date=${addDays(week.start, 7)}`);
   assert.match(page.text, /Labor hours to schedule/);
-  // $2,000 a day at the 1712 goal of $51 SPLH is 39 hours a day, 274.5 for the week.
+  // $2,000 a day at the 1712 goal of $51 SPLH is 39 hours a day; the week total adds the days: 273.
   assert.match(page.text, /<td class="num">39<\/td>/);
-  assert.match(page.text, /<strong>274\.5<\/strong>/);
+  assert.match(page.text, /Week total/);
+  assert.match(page.text, /<strong>273<\/strong>/);
+  // The day view still shows that day's whole week.
+  const day = await o.get(`/forecast?view=day&date=${addDays(week.start, 9)}`);
+  assert.match(day.text, /<strong>273<\/strong>/);
+  // The store page's next-week table has a week total row.
+  const id = ctx.db.prepare("SELECT id FROM stores WHERE number = '1712'").get().id;
+  const store = await o.get(`/stores/${id}`);
+  assert.match(store.text, /Week total[\s\S]*\$14,000[\s\S]*<strong>273 hrs<\/strong>/);
 });
 
 test('cash over/short beyond the limit is flagged, and the owner can change the limit', async () => {

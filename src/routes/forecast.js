@@ -1,9 +1,9 @@
 import express from 'express';
 import { storesFor, can } from '../permissions.js';
-import { rangeFor, shiftRange, prettyRange, today, addDays, isDate, eachDay, toDate, periodFor } from '../calendar.js';
+import { rangeFor, shiftRange, prettyRange, today, addDays, isDate, eachDay, toDate, periodFor, weekFor } from '../calendar.js';
 import { buildForecast, totalsFor } from '../forecast.js';
 import { formatValue, goalsByStore } from '../metrics.js';
-import { laborHours } from '../forecast.js';
+import { laborHours, totalLaborHours } from '../forecast.js';
 import { html, layout } from '../views.js';
 
 const VIEWS = { day: 'Day', week: 'Week', period: 'Period' };
@@ -60,22 +60,29 @@ export function forecastRoutes({ db, timeZone }) {
 
     // Labor hours to schedule: forecast sales divided by the store's SPLH goal.
     const goals = goalsByStore(db);
-    const hours = (forecast, goal) => {
-      const h = laborHours(forecast, goal);
-      return h === null ? '—' : h.toLocaleString('en-US', { maximumFractionDigits: 1 });
-    };
+    const showHours = (h) => (h === null ? '—' : h.toLocaleString('en-US', { maximumFractionDigits: 1 }));
+    // A column's hours: each day's hours added up, so totals match the daily numbers.
+    const hoursFor = (days, goal) => totalLaborHours(days.map((d) => d.forecast), goal);
+    // The whole week the shown dates fall in, for the day view's week total.
+    const week = view === 'day' ? weekFor(date) : null;
+    const weekRows = week ? buildForecast(db, stores, week, now).rows : rows;
+    const colTotals = groups.map((g) => rows.reduce((t, row) => t + (hoursFor(row.days.filter((d) => g.days.includes(d.date)), goals.get(row.store.id)?.splh) || 0), 0));
+    const rowWeekHours = (row) => hoursFor(weekRows.find((w) => w.store.id === row.store.id)?.days || [], goals.get(row.store.id)?.splh);
+    const allWeek = rows.reduce((t, row) => t + (rowWeekHours(row) || 0), 0);
+    const totalLabel = view === 'period' ? 'Period total' : 'Week total';
     const laborTable = () => html`<h2 id="labor">Labor hours to schedule</h2>
       <div class="table-wrap"><table class="metrics forecast labor">
-        <thead><tr><th>Store</th><th class="num">SPLH goal</th>${groups.map((g) => html`<th class="num">${g.label}</th>`)}${showTotal && html`<th class="num">Total</th>`}</tr></thead>
+        <thead><tr><th>Store</th><th class="num">SPLH goal</th>${groups.map((g) => html`<th class="num">${g.label}</th>`)}<th class="num">${totalLabel}</th></tr></thead>
         <tbody>${rows.map((row) => {
           const goal = goals.get(row.store.id)?.splh;
           return html`<tr>
             <th scope="row">${row.store.number} <span class="muted">${row.store.town}</span></th>
             <td class="num">${goal ? formatValue('money2', goal) : html`<a href="/admin/goals" class="note">set a goal</a>`}</td>
-            ${groupTotals(row.days).map((t) => html`<td class="num">${hours(t.forecast, goal)}</td>`)}
-            ${showTotal && html`<td class="num"><strong>${hours(row.forecast, goal)}</strong></td>`}
+            ${groups.map((g) => html`<td class="num">${showHours(hoursFor(row.days.filter((d) => g.days.includes(d.date)), goal))}</td>`)}
+            <td class="num"><strong>${showHours(rowWeekHours(row))}</strong></td>
           </tr>`;
         })}</tbody>
+        ${rows.length > 1 && html`<tfoot><tr><th scope="row">All stores</th><td></td>${colTotals.map((t) => html`<td class="num">${showHours(t || null)}</td>`)}<td class="num"><strong>${showHours(allWeek || null)}</strong></td></tr></tfoot>`}
       </table></div>
       <p class="legend">Hours = forecast sales ÷ the store’s SPLH goal, so hitting the forecast with these hours lands right on goal.
         ${view !== 'week' || date < addDays(now, 7) ? html`<a href="${link({ view: 'week', date: addDays(now, 7) })}#labor">See next week</a>` : ''}</p>`;

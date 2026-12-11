@@ -124,3 +124,9 @@ export function laborHours(forecast, splhGoal) {
   if (!forecast || !splhGoal || splhGoal <= 0) return null;
   return Math.round((forecast / splhGoal) * 2) / 2;
 }
+
+// Hours for several days added up, day by day, so the total matches the daily numbers shown.
+export function totalLaborHours(forecasts, splhGoal) {
+  const each = forecasts.map((f) => laborHours(f, splhGoal)).filter((h) => h !== null);
+  return each.length ? each.reduce((t, h) => t + h, 0) : null;
+}
